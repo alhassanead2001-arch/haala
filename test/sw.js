@@ -1,8 +1,8 @@
 // Garde l'appli sur le téléphone pour l'utiliser sans internet. Changer le numéro à chaque mise à jour.
 importScripts("donnees.js");
 const TEST = /\/test\//.test(self.location.pathname), PREFIXE = TEST ? "test-haala-" : "haala-";
-const CACHE = PREFIXE + "5";
-const FICHIERS = ["./", "index.html", "style.css", "donnees.js", "rnnoise.js", "rnnoise.wasm", "nettoyer.js", "zip.js", "app.js", "manifest.webmanifest", "icone.svg", "icone-512.png", "icone-180.png", "polices/baloo-2-latin-800-normal.woff2",
+const CACHE = PREFIXE + "6";
+const FICHIERS = ["./", "index.html", "style.css", "donnees.js", "rnnoise.js", "rnnoise.wasm", "nettoyer.js", "zip.js", "app.js", "manifest.webmanifest", "icone-512.png", "icone-180.png", "polices/baloo-2-latin-800-normal.woff2",
   ...["latin", "latin-ext"].flatMap(j => [400, 700].map(g => `polices/andika-${j}-${g}-normal.woff2`)),
   ...["perso", "verifier", "jeu", ...THEMES.map(t => t[0])].map(n => `images/${n}.webp`),
   ...["bienvenue", "accord", "bravo", "langue", ...LANGUES.map(l => "l-" + l[0]), ...PHRASES.map(p => p.id)].map(n => `sons/${n}.mp3`)];
