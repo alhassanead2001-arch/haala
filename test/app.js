@@ -1,0 +1,454 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const parId = new Map(PHRASES.map(p => [p.id, p]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+// Version test (…/test/) : ses voix et ses réglages sont à part, l'appli installée n'est pas touchée.
+const TEST = /\/test\//.test(location.pathname), NOM = TEST ? "haala-test" : "haala";
+const JOUER = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
+
+/* Stockage sur le téléphone ; en mémoire seulement si le navigateur le refuse */
+let base = null;
+const ouvrir = () => new Promise(ok => {
+  try {
+    const r = indexedDB.open(NOM, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("voix", {keyPath:"id"}); r.result.createObjectStore("gens", {keyPath:"id"}); };
+    r.onsuccess = () => { base = r.result; ok(); };
+    r.onerror = r.onblocked = () => ok();
+  } catch { ok(); }
+});
+const op = (table, mode, f) => new Promise((ok, non) => {
+  const t = base.transaction(table, mode), r = f(t.objectStore(table));
+  t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => non(t.error);
+});
+const lireTout = t => base ? op(t, "readonly", s => s.getAll()) : Promise.resolve([]);
+const ecrire = (t, o) => base ? op(t, "readwrite", s => s.put(o)) : Promise.resolve();
+const effacer = (t, id) => base ? op(t, "readwrite", s => s.delete(id)) : Promise.resolve();
+
+/* Langues : une langue ajoutée à la main a pour id « autre:Son nom » */
+const parLangue = new Map(LANGUES.map(l => [l[0], l])), TEINTES = ["#2f5fe8", "#c25500", "#0b8f5e", "#dc2f4b", "#7a45e0", "#a8441a", "#5a870c", "#0b7f95", "#b02a86", "#8a6100"];
+const nomL = id => parLangue.get(id)?.[1] || id.slice(6), bas = id => nomL(id).toLocaleLowerCase("fr");
+const langueOk = id => parLangue.has(id) || /^autre:\S.{0,39}$/.test(id);
+const teinte = id => TEINTES[Math.max(0, langues().indexOf(id)) % TEINTES.length];
+const langues = () => [...new Set([...parLangue.keys(), ...voix.map(v => v.langue), etat.langue].filter(Boolean))];
+
+let voix = [], gens = [], moi = null, dl = null;
+const memo = (() => { try { return JSON.parse(localStorage[NOM] || "{}"); } catch { return {}; } })();
+const etat = {vue:"accueil", theme:"images", item:PHRASES[0].id, moi:null, langue:null, ...memo};
+if (etat.langue && !langueOk(etat.langue)) etat.langue = null;
+if (!parId.has(etat.item)) etat.item = PHRASES[0].id;
+etat.theme = parId.get(etat.item).theme;
+const retenir = () => { try { localStorage[NOM] = JSON.stringify(etat); } catch {} };
+
+let tAvis;
+const avis = t => { $("avis").textContent = t; $("avis").hidden = false; clearTimeout(tAvis); tAvis = setTimeout(() => $("avis").hidden = true, 4500); };
+
+/* Sons. « Telephone » n'existe que dans l'appli Android (voir android/). */
+const tel = window.Telephone;
+const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const taire = () => { try { tel ? tel.taire() : speechSynthesis.cancel(); } catch {} };
+const lecteur = new Audio(); let url;
+function jouerSon(audio, type) {
+  taire();
+  if (url) URL.revokeObjectURL(url);
+  lecteur.src = url = URL.createObjectURL(new Blob([audio], {type}));
+  lecteur.play().catch(e => e.name !== "AbortError" && avis("Ce téléphone ne peut pas lire cette voix."));
+}
+const jouer = v => jouerSon(v.audio, v.type);
+// Voix ElevenLabs dans sons/ ; à défaut, la voix du téléphone.
+function dire(nom, texte) {
+  taire(); lecteur.src = `sons/${nom}.mp3`;
+  lecteur.play().catch(e => {
+    if (e.name === "AbortError" || !texte) return;
+    if (tel) return tel.lire(texte);
+    if (!("speechSynthesis" in window)) return;
+    const u = new SpeechSynthesisUtterance(texte); u.lang = "fr-FR"; speechSynthesis.speak(u);
+  });
+}
+
+/* Accueil */
+const MISSION = 5, COULEUR = {images:"#d96b00", compter:"#2f5fe8", saluer:"#0b8f5e", sante:"#dc2f4b", champ:"#5a870c", ecole:"#7a45e0", raconter:"#a8441a"};
+const jour = d => { d = new Date(d); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime(); };
+const miennes = () => voix.filter(v => v.personne === moi?.id);
+const ici = () => voix.filter(v => v.langue === etat.langue); // voix de la langue choisie
+const duJour = () => miennes().filter(v => jour(v.date) === jour(Date.now())).length;
+function serie() {
+  const j = new Set(miennes().map(v => jour(v.date))), d = new Date(jour(Date.now()));
+  if (!j.has(d.getTime())) d.setDate(d.getDate() - 1);
+  let n = 0; while (j.has(d.getTime())) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+const tuileL = id => { const n = voix.filter(v => v.langue === id).length; return `<button type="button" data-l="${esc(id)}" style="--t:${teinte(id)}" aria-pressed="${id === etat.langue}"><b>${esc(nomL(id))}</b><span>${n ? `${n} voix` : "À commencer"}</span></button>`; };
+function accueil() {
+  const n = duJour(), s = serie(), att = ici().filter(v => v.statut === "attente").length, ok = ici().filter(v => v.statut === "ok").length, L = bas(etat.langue);
+  $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Ta voix apprend le ${esc(L)} à l'IA.</p><button class="pastille" id="a-son" type="button">${JOUER}Écouter</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
+   <button class="mission" id="a-mission" type="button"><span><b>${n >= MISSION ? "Mission du jour réussie" : "Mission du jour"}</b><span>${n >= MISSION ? `${n} voix aujourd'hui. Continue si tu veux\u00a0!` : `Dis ${MISSION} phrases en ${esc(L)}`}</span><span class="jauge"><i style="width:${Math.min(100, n / MISSION * 100)}%"></i></span></span><strong>${Math.min(n, MISSION)}/${MISSION}</strong></button>
+   <ul class="stats"><li><b>${miennes().length}</b>mes voix</li><li><b>${s}</b>jour${s > 1 ? "s" : ""} de suite</li><li><b>${ok}</b>validée${ok > 1 ? "s" : ""}</li></ul>
+   ${att ? `<button class="bandeau" id="a-verif" type="button"><img src="images/verifier.webp" alt="" width="64" height="64"><span><b>${att} voix à vérifier</b><span>Écoute et dis si c'est bien dit</span></span></button>` : ""}
+   <h3>Nos langues</h3>
+   <div class="bande" id="a-langues">${[...langues()].sort((a, b) => (b === etat.langue) - (a === etat.langue)).slice(0, 8).map(id => tuileL(id)).join("")}<button type="button" class="toutes" data-l="">Toutes les langues</button></div>
+   <h3>Choisis un thème</h3>
+   <div class="tuiles">${THEMES.map(([id, t]) => { const l = PHRASES.filter(p => p.theme === id), f = l.filter(p => faite(p.id)).length; return `<button type="button" data-t="${id}" style="--t:${COULEUR[id]}"><img src="images/${id}.webp" alt="" width="84" height="84"><b>${t}</b><span>${f} sur ${l.length}</span><span class="jauge"><i style="width:${f / l.length * 100}%"></i></span></button>`; }).join("")}
+   <button type="button" data-jeu style="--t:#9a6a00"><img src="images/jeu.webp" alt="" width="84" height="84"><b>Jeu d'écoute</b><span>Trouve la bonne image</span></button></div>`;
+  $("a-son").onclick = () => dire("bienvenue", "Bienvenue sur Haala\u00a0! Choisis ta langue, touche le micro, et parle\u00a0!");
+  $("a-langues").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.l ? parlerEn(b.dataset.l) : choixLangue(); };
+  $("a-mission").onclick = () => { ouvrirTheme(parId.get(etat.item).theme); vue("parler"); };
+  if ($("a-verif")) $("a-verif").onclick = () => vue("verifier");
+  document.querySelector(".tuiles").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("jeu" in b.dataset) return vue("apprendre"); ouvrirTheme(b.dataset.t); vue("parler"); };
+}
+function feter() {
+  $("f-texte").textContent = `${MISSION} voix aujourd'hui. Merci, tu fais grandir le ${bas(etat.langue)}\u00a0!`;
+  document.querySelector(".confettis").innerHTML = Array.from({length:36}, (_, i) => `<i style="left:${Math.random() * 100}%;background:${Object.values(COULEUR)[i % 7]};animation-delay:${(Math.random() * .8).toFixed(2)}s"></i>`).join("");
+  $("fete").showModal(); dire("bravo", "Bravo\u00a0! Mission accomplie\u00a0!");
+}
+$("f-ok").onclick = () => { $("fete").close(); vue("accueil"); };
+
+/* Parler */
+let flux, enreg, morceaux, debut, tic, essai = null, ctx, demande = false, travail = 0, tour = 0;
+const MAX = () => parId.get(etat.item).theme === "raconter" ? 120 : 20;
+const faite = id => voix.some(v => v.item === id && v.personne === moi?.id && v.langue === etat.langue);
+const liste = () => PHRASES.filter(p => p.theme === etat.theme);
+function parler() {
+  const p = parId.get(etat.item), l = liste();
+  $("themes").innerHTML = THEMES.map(([id, n]) => { const x = PHRASES.filter(q => q.theme === id); return `<button type="button" data-t="${id}" aria-pressed="${id === etat.theme}">${n} ${x.filter(q => faite(q.id)).length}/${x.length}</button>`; }).join("");
+  $("dessin").innerHTML = p.svg || `<img src="images/${p.theme}.webp" alt="" width="220" height="220">`; $("carte").style.setProperty("--t", COULEUR[p.theme]); $("phrase").textContent = p.fr;
+  $("consigne").textContent = travail ? "J'isole ta voix du bruit…" : essai ? essai.net ? "Voix isolée. Écoute, c'est bon\u00a0?" : essai.muet ? "On t'entend mal. Rapproche le téléphone et refais." : "Écoute ta voix. C'est bon\u00a0?" : faite(p.id) ? "Déjà dite. Passe à la suivante ou refais-la." : `Touche le micro et dis-le en ${bas(etat.langue)}.`;
+  document.querySelector(".micro").hidden = !!essai || !!travail; $("relire").hidden = !essai; $("onde").classList.toggle("vide", !travail); $("onde").classList.toggle("travail", !!travail);
+  $("ecrire").textContent = `Écrire la phrase en ${bas(etat.langue)} (facultatif)`; $("lettres").innerHTML = [...(parLangue.get(etat.langue)?.[3] || LETTRES)].map(c => `<button type="button">${c}</button>`).join("");
+  if (essai) $("secours").hidden = true;
+  $("prec").disabled = $("suiv").disabled = l.length < 2;
+  retenir();
+}
+function aller(id) { if (enreg) return; essai = null; travail = 0; tour++; etat.item = id; etat.theme = parId.get(id).theme; lecteur.pause(); parler(); }
+const bouger = d => { const l = liste(), i = l.findIndex(p => p.id === etat.item); aller(l[(i + d + l.length) % l.length].id); };
+function ouvrirTheme(t) { const l = PHRASES.filter(p => p.theme === t); aller((l.find(p => !faite(p.id)) || l[0]).id); }
+$("themes").onclick = e => { const t = e.target.closest("button")?.dataset.t; if (t && !enreg) ouvrirTheme(t); };
+$("prec").onclick = () => bouger(-1); $("suiv").onclick = () => bouger(1);
+$("lire").onclick = () => { if (!enreg) dire(etat.item, parId.get(etat.item).fr); };
+
+$("onde").innerHTML = "<i></i>".repeat(28);
+async function montrerEssai(brut, typeBrut, duree) {
+  if (duree < .4) return avis("Trop court. Appuie une fois, parle, puis appuie encore pour arrêter.");
+  const jeton = ++tour; travail = 1; parler();
+  let net = null, h = null;
+  try { net = await nettoyer(brut); } catch (e) { console.warn("Nettoyage impossible", e); }
+  const bon = net?.voix;
+  try { h = await barres(bon ? net.audio : brut); } catch {}
+  if (jeton !== tour) return;
+  travail = 0;
+  essai = {brut, typeBrut, dureeBrut:duree, net:!!bon, muet:!!net && !bon, ...(bon ? {audio:net.audio, type:net.type, duree:net.duree} : {audio:brut, type:typeBrut, duree})};
+  $("texte").value = ""; $("barres").innerHTML = (h || Array(44).fill(.3)).map(v => `<i style="height:${Math.round(v * 100)}%"></i>`).join("");
+  $("choix").hidden = !bon; choisirSon("net", false);
+  parler(); $("garder").scrollIntoView({block:"nearest"});
+}
+let son = "net";
+function choisirSon(c, lire = true) {
+  son = c; for (const b of $("choix").children) b.setAttribute("aria-pressed", b.dataset.c === c);
+  if (lire) ecouterEssai();
+}
+const ecouterEssai = () => son === "brut" ? jouerSon(essai.brut, essai.typeBrut) : jouerSon(essai.audio, essai.type);
+$("ecouter").innerHTML = JOUER; $("ecouter").onclick = ecouterEssai;
+$("choix").onclick = e => { const c = e.target.closest("button")?.dataset.c; if (c) choisirSon(c); };
+lecteur.ontimeupdate = () => { if (!essai) return; const p = lecteur.duration > 0 && isFinite(lecteur.duration) ? lecteur.currentTime / lecteur.duration : 0; [...$("barres").children].forEach((b, i, l) => b.classList.toggle("lu", i / l.length < p)); };
+const stop = () => { if (enreg?.state === "recording") enreg.stop(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) { stop(); lecteur.pause(); } });
+$("rec").onclick = async () => {
+  if (enreg) return stop();
+  if (!permis()) return profil();
+  if (demande || travail) return;
+  demande = true;
+  taire(); lecteur.pause();
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:iphone, noiseSuppression:true, autoGainControl:true}});
+    const type = (iphone ? ["audio/mp4"] : ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]).find(t => MediaRecorder.isTypeSupported(t));
+    enreg = new MediaRecorder(flux, {...(type && {mimeType:type}), audioBitsPerSecond:64000});
+  } catch (e) {
+    flux?.getTracks().forEach(t => t.stop()); enreg = null; demande = false;
+    $("secours").hidden = false;
+    $("consigne").textContent = e.name === "NotFoundError" ? "Aucun micro trouvé sur cet appareil." : "Le micro est bloqué ici. Autorise-le dans le navigateur, ou utilise ce bouton :";
+    return;
+  }
+  demande = false; $("secours").hidden = true;
+  morceaux = [];
+  enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
+  enreg.onstop = async () => {
+    const duree = (performance.now() - debut) / 1000, type = enreg.mimeType || "audio/webm";
+    clearInterval(tic); flux.getTracks().forEach(t => t.stop()); ctx?.close(); ctx = null;
+    $("rec").classList.remove("on"); $("rec").setAttribute("aria-label", "Enregistrer");
+    const b = await new Blob(morceaux).arrayBuffer(); enreg = null;
+    parler(); b.byteLength ? montrerEssai(b, type, duree) : avis("Rien n'a été enregistré. Réessaie.");
+  };
+  enreg.start(); debut = performance.now();
+  $("rec").classList.add("on"); $("onde").classList.remove("vide"); $("rec").setAttribute("aria-label", "Arrêter"); $("consigne").textContent = "Parle, puis appuie pour arrêter.";
+  let an, tab; const h = [];
+  try { ctx = new AudioContext(); an = ctx.createAnalyser(); an.fftSize = 512; tab = new Uint8Array(512); ctx.createMediaStreamSource(flux).connect(an); } catch {}
+  const pas = () => {
+    const s = (performance.now() - debut) / 1000; $("temps").textContent = Math.floor(s) + " s";
+    if (an) { an.getByteTimeDomainData(tab); const f = Math.min(1, Math.max(...tab.map(x => Math.abs(x - 128))) / 50); $("rec").style.setProperty("--son", f); h.push(f); [...$("onde").children].forEach((b, i, l) => b.style.height = Math.max(8, (h[h.length - l.length + i] || 0) * 100) + "%"); }
+    if (s >= MAX()) stop();
+  };
+  pas(); tic = setInterval(pas, 100);
+};
+$("fichier").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (!moi) { e.target.value = ""; return profil(); }
+  const audio = await f.arrayBuffer(); e.target.value = "";
+  const a = new Audio(), u = URL.createObjectURL(f);
+  a.onloadedmetadata = () => { URL.revokeObjectURL(u); montrerEssai(audio, f.type || "audio/mpeg", isFinite(a.duration) ? a.duration : 1); };
+  a.onerror = () => { URL.revokeObjectURL(u); avis("Ce fichier audio ne peut pas être lu ici."); };
+  a.src = u;
+};
+$("lettres").onclick = e => { const b = e.target.closest("button"), t = $("texte"); if (!b) return; t.setRangeText(b.textContent, t.selectionStart, t.selectionEnd, "end"); t.focus(); };
+$("refaire").onclick = () => { essai = null; lecteur.pause(); parler(); };
+$("garder").onclick = async () => {
+  if (!essai) return;
+  const p = parId.get(etat.item), e = essai, {muet, ...a} = e; essai = null; lecteur.pause();
+  if (son === "brut") Object.assign(a, {audio:a.brut, type:a.typeBrut, duree:a.dureeBrut, net:false});
+  const v = {id:uid(), item:p.id, fr:p.fr, langue:etat.langue, pular:$("texte").value.trim(), ...a, date:new Date().toISOString(), personne:moi.id, nom:moi.nom, lieu:moi.lieu, genre:moi.voix, accord:moi.accord, statut:"attente", par:"", sauve:false};
+  try { await ecrire("voix", v); } catch { essai = e; parler(); return avis("Plus de place sur le téléphone. Libère de l'espace, puis appuie encore sur Garder."); }
+  voix.push(v);
+  const l = liste(), i = l.indexOf(p), suite = [...l.slice(i + 1), ...l.slice(0, i)].find(q => !faite(q.id));
+  avis(suite ? "Voix gardée. Merci !" : "Thème terminé. Bravo !");
+  suite ? aller(suite.id) : parler(); menu();
+  if (duJour() === MISSION) feter();
+};
+
+/* Vérifier : de préférence la voix de quelqu'un d'autre */
+const passees = new Set();
+function verifier() {
+  const v = ici().filter(v => v.statut === "attente" && !passees.has(v.id)).sort((a, b) => (a.personne === moi?.id) - (b.personne === moi?.id))[0];
+  const s = $("v-verifier");
+  if (!v) { s.innerHTML = `<img class="tete" src="images/verifier.webp" alt="" width="150" height="150"><h2>Rien à vérifier en ${esc(bas(etat.langue))}</h2><p>Enregistre des phrases, ou ajoute les voix d'un autre téléphone depuis « Voix ».</p>${passees.size ? '<button class="doux" id="x-revoir" type="button">Revoir les voix passées</button>' : ""}`; if ($("x-revoir")) $("x-revoir").onclick = () => { passees.clear(); verifier(); }; return; }
+  const p = parId.get(v.item);
+  s.innerHTML = `<article class="carte" style="--t:${COULEUR[p?.theme] || "#2f5fe8"}"><div class="dessin">${p?.svg || (p ? `<img src="images/${p.theme}.webp" alt="" width="220" height="220">` : "")}</div><p class="phrase">${esc(v.fr)}</p>${v.pular ? `<p>« ${esc(v.pular)} »</p>` : ""}</article>
+   <button class="ecoute" id="x-jouer" type="button" aria-label="Écouter la voix">${JOUER}</button>
+   <p class="consigne">${v.personne === moi?.id ? "C'est ta propre voix. L'avis d'une autre personne est plus sûr." : `Voix de ${esc(v.nom)}, ${esc(v.lieu)}.`} Est-ce clair et bien dit en ${esc(bas(etat.langue))} ?</p>
+   <div class="deux"><button class="doux" id="x-non" type="button">Non, à refaire</button><button class="plein" id="x-oui" type="button">Oui, c'est bien</button></div>
+   <p class="centre"><button class="doux" id="x-passer" type="button">Je ne sais pas, passer</button></p>`;
+  $("x-jouer").onclick = () => jouer(v);
+  const juger = async statut => {
+    if (!moi) return profil();
+    const n = {...v, statut, par:moi.nom, parId:moi.id, sauve:false};
+    try { await ecrire("voix", n); } catch { return avis("L'avis n'a pas été gardé. Réessaie."); }
+    Object.assign(v, n); lecteur.pause(); menu(); verifier();
+  };
+  $("x-oui").onclick = () => juger("ok"); $("x-non").onclick = () => juger("non");
+  $("x-passer").onclick = () => { passees.add(v.id); lecteur.pause(); verifier(); };
+}
+
+/* Apprendre : tout se fait à l'oreille et avec les images */
+const hasard = l => l[Math.floor(Math.random() * l.length)];
+const melange = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+const validees = id => ici().filter(v => v.item === id && v.statut === "ok");
+const apprenables = () => PHRASES.filter(p => p.svg && validees(p.id).length);
+function apprendre() {
+  const l = apprenables(), s = $("v-apprendre");
+  s.innerHTML = l.length < 3
+    ? `<img class="tete" src="images/jeu.webp" alt="" width="150" height="150"><h2>Les leçons naissent de vos voix</h2><p>Il faut 3 images ou nombres enregistrés en ${esc(bas(etat.langue))} puis vérifiés pour ouvrir le jeu. Il y en a ${l.length} pour l'instant.</p><button class="plein" id="y-aller" type="button">Enregistrer une image</button>`
+    : `<h2>Écoute et trouve</h2><p>Touche une image pour entendre son nom en ${esc(bas(etat.langue))}.</p><button class="plein" id="y-jeu" type="button">Commencer le jeu</button>`;
+  s.innerHTML += `<div class="grille">${l.map(p => `<button type="button" data-i="${p.id}">${p.svg}</button>`).join("")}</div>`;
+  if ($("y-aller")) $("y-aller").onclick = () => { aller(PHRASES.find(p => p.theme === "images" && !faite(p.id))?.id || "img-eau"); vue("parler"); };
+  if ($("y-jeu")) $("y-jeu").onclick = jeu;
+  s.querySelector(".grille").onclick = e => { const b = e.target.closest("button"); if (b) jouer(hasard(validees(b.dataset.i))); };
+}
+function jeu() {
+  const s = $("v-apprendre"), l = apprenables(), N = Math.min(8, Math.max(5, l.length)), res = [];
+  let file = [];
+  const tour = () => {
+    if (res.length === N) {
+      const b = res.filter(Boolean).length;
+      s.innerHTML = `<div class="centre"><p class="total">${b} sur ${N}</p><p>${b === N ? "Parfait !" : "Bien joué. Rejoue pour progresser."}</p><div class="deux"><button class="doux" id="y-fin" type="button">Retour</button><button class="plein" id="y-re" type="button">Rejouer</button></div></div>`;
+      $("y-fin").onclick = apprendre; $("y-re").onclick = jeu; return;
+    }
+    if (!file.length) file = melange(l);
+    const but = file.pop(), v = hasard(validees(but.id)), choix = melange([but, ...melange(l.filter(p => p !== but)).slice(0, 2)]);
+    let faute = false, fini = false;
+    s.innerHTML = `<div class="pas" role="img" aria-label="Question ${res.length + 1} sur ${N}">${Array.from({length:N}, (_, i) => `<i class="${i < res.length ? res[i] ? "bon" : "rate" : ""}"></i>`).join("")}</div>
+      <button class="ecoute" id="y-son" type="button" aria-label="Écouter encore">${JOUER}</button><p class="consigne" id="y-dit">Quelle image as-tu entendue ?</p>
+      <div class="grille">${choix.map(p => `<button type="button" data-i="${p.id}">${p.svg}</button>`).join("")}</div><p class="centre"><button class="plein" id="y-suite" type="button" hidden>Continuer</button></p>`;
+    $("y-son").onclick = () => jouer(v); jouer(v);
+    s.querySelector(".grille").onclick = e => {
+      const b = e.target.closest("button"); if (!b || fini) return;
+      if (b.dataset.i === but.id) { fini = true; b.className = "juste"; $("y-dit").textContent = "Oui, c'est ça !"; res.push(!faute); $("y-suite").hidden = false; $("y-suite").focus(); }
+      else { faute = true; b.className = "faux"; b.disabled = true; $("y-dit").textContent = "Pas celle-là. Écoute encore."; jouer(v); }
+    };
+    $("y-suite").onclick = tour;
+  };
+  tour();
+}
+
+/* Voix : bilan, partage entre téléphones, export pour l'IA */
+const duree = s => s < 60 ? Math.round(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min " + Math.round(s % 60) + " s" : (s / 3600).toFixed(1).replace(".", ",") + " h";
+const STATUT = {attente:"à vérifier", ok:"validée", non:"à refaire"};
+function mesVoix() {
+  const ok = voix.filter(v => v.statut === "ok").reduce((s, v) => s + v.duree, 0), risque = voix.filter(v => !v.sauve).length, s = $("v-voix");
+  const parL = langues().map(id => { const l = voix.filter(v => v.langue === id); return [id, l.length, l.filter(v => v.statut === "ok").reduce((s, v) => s + v.duree, 0)]; }).filter(x => x[1]);
+  const nbGens = new Set(voix.map(v => v.personne)).size;
+  s.innerHTML = `<p class="total">${duree(ok)}</p><p style="margin:0">de voix validées, toutes langues</p>
+   <p>${voix.length} enregistrement${voix.length > 1 ? "s" : ""}, ${nbGens} personne${nbGens > 1 ? "s" : ""}</p>
+   ${parL.length ? `<ul class="bilan">${parL.map(([id, l, s]) => `<li><b>${esc(nomL(id))}</b><span>${l} voix, ${duree(s)} sur 1 h</span><span class="jauge"><i style="width:${Math.max(s ? 2 : 0, Math.min(100, s / 36))}%;background:${teinte(id)}"></i></span></li>`).join("")}</ul>` : ""}
+   ${!base ? "<p><b>Ce navigateur ne garde rien : sauvegarde avant de fermer.</b></p>" : risque ? `<p><b>${risque} voix ${risque > 1 ? "existent" : "existe"} seulement sur ce téléphone.</b> Sauvegarde-les souvent.</p>` : ""}
+   <div class="pile"><button class="plein" id="z-sauver" type="button" ${voix.length ? "" : "disabled hidden"}>Sauvegarder toutes les voix</button>
+   <button class="doux" id="z-ajouter" type="button">Ajouter les voix d'un autre téléphone</button><input id="z-zip" type="file" accept=".zip,application/zip" hidden></div>
+   <ul class="liste">${[...voix].sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 200).map(v => `<li data-v="${esc(v.id)}"><button class="petit" data-a="jouer" type="button" aria-label="Écouter">${JOUER}</button><p>${esc(v.fr)}${v.pular ? `<br>« ${esc(v.pular)} »` : ""}<br><small>${esc(nomL(v.langue))}, ${esc(v.nom)}, ${duree(v.duree)}, ${STATUT[v.statut]}</small></p><button class="petit" data-a="sup" type="button" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button></li>`).join("")}</ul>`;
+  $("z-sauver").onclick = sauver; $("z-ajouter").onclick = () => $("z-zip").click(); $("z-zip").onchange = e => { ajouter(e.target.files[0]); e.target.value = ""; };
+  s.querySelector(".liste").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const v = voix.find(v => v.id === b.closest("li").dataset.v);
+    if (b.dataset.a === "jouer") return jouer(v);
+    $("c-texte").textContent = `Supprimer « ${v.fr} » dit par ${v.nom} ?`; $("confirme").showModal();
+    $("c-oui").onclick = async () => { $("confirme").close(); try { await effacer("voix", v.id); } catch { return avis("La voix n'a pas été supprimée."); } voix = voix.filter(x => x !== v); lecteur.pause(); menu(); mesVoix(); };
+  };
+}
+$("c-non").onclick = () => $("confirme").close();
+const ext = t => /mp4|m4a|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : /mpeg|mp3/.test(t) ? "mp3" : /wav/.test(t) ? "wav" : /3gp|amr/.test(t) ? "3gp" : "webm";
+async function sauverTel(zip, nom) {
+  const u = new Uint8Array(await zip.arrayBuffer()), T = 300000; // multiple de 3 : le base64 se découpe sans reste
+  for (let i = 0; i < u.length; i += T) {
+    let s = ""; const m = u.subarray(i, i + T);
+    for (let j = 0; j < m.length; j += 8192) s += String.fromCharCode(...m.subarray(j, j + 8192));
+    if (!tel.morceau(btoa(s), i === 0)) throw Error("place");
+  }
+  const fin = await new Promise(ok => { window.finSauvegarde = ok; tel.enregistrer(nom); });
+  if (fin !== "ok") throw Object.assign(Error(fin), {code: fin === "annule" ? "declined" : "erreur"});
+}
+async function sauver() {
+  const envoi = [...voix], csv = x => `"${String(x ?? "").replace(/"/g, '""')}"`, nom = v => `audio/${v.id}.${ext(v.type)}`, nomBrut = v => v.brut && v.net ? `originaux/${v.id}.${ext(v.typeBrut)}` : "";
+  const col = ["file_name", "transcription", "traduction_fr", "langue", "langue_nom", "duree_s", "personne", "region", "voix", "statut", "verifie_par_un_autre", "original"];
+  const lignes = envoi.map(v => [nom(v), v.pular, v.fr, parLangue.get(v.langue)?.[2] || "mis", nomL(v.langue), v.duree.toFixed(2), v.personne, v.lieu, v.genre, v.statut, v.parId ? v.parId !== v.personne ? "oui" : "non" : "", nomBrut(v)].map(csv).join(","));
+  const t = s => new TextEncoder().encode(s);
+  const zip = faireZip([{nom:"metadata.csv", octets:t([col.join(","), ...lignes].join("\n"))},
+    {nom:"haala.json", octets:t(JSON.stringify({version:1, voix:envoi.map(({audio, brut, sauve, ...v}) => ({...v, fichier:nom(v), fichierBrut:nomBrut({...v, brut})}))}))},
+    ...envoi.map(v => ({nom:nom(v), octets:new Uint8Array(v.audio)})),
+    ...envoi.filter(nomBrut).map(v => ({nom:nomBrut(v), octets:new Uint8Array(v.brut)}))]);
+  const d = new Date(), filename = `haala-voix-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}.zip`;
+  try {
+    if (tel) await sauverTel(zip, filename);
+    else if (dl) await dl.save({filename, data:zip});
+    else if (window.claude) return avis("La sauvegarde n'est pas possible ici. Ouvre la page dans le navigateur.");
+    else if (iphone && navigator.canShare?.({files:[new File([zip], filename, {type:zip.type})]})) await navigator.share({files:[new File([zip], filename, {type:zip.type})]});
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(zip); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  } catch (e) { return avis(e.code === "declined" || e.name === "AbortError" ? "Sauvegarde annulée." : e.code === "host_unavailable" ? "Ouvre la page dans Chrome pour sauvegarder." : "La sauvegarde a échoué. Réessaie."); }
+  for (const v of envoi) { v.sauve = true; await ecrire("voix", v).catch(() => {}); }
+  mesVoix(); avis("Fichier créé. Garde-le en lieu sûr.");
+}
+async function ajouter(f) {
+  if (!f) return;
+  let n = 0, maj = 0;
+  try {
+    const z = lireZip(await f.arrayBuffer()), {voix:l} = JSON.parse(new TextDecoder().decode(z.get("haala.json")));
+    for (const x of l) {
+      const o = z.get(x.fichier), txt = k => String(x[k] ?? "").slice(0, 2000);
+      if (!o || !txt("id") || (x.langue && !langueOk(txt("langue"))) || !(x.duree > 0) || !STATUT[x.statut] || !/^audio\//.test(x.type)) continue;
+      const deja = voix.find(v => v.id === x.id);
+      if (deja) { if (deja.statut === "attente" && x.statut !== "attente") { const u = {...deja, statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false}; await ecrire("voix", u); Object.assign(deja, u); maj++; } continue; }
+      const v = {id:txt("id"), item:txt("item"), fr:txt("fr"), langue:langueOk(txt("langue")) ? txt("langue") : "pular", pular:txt("pular"), audio:o.buffer, type:txt("type"), duree:+x.duree, date:txt("date"), personne:txt("personne"), nom:txt("nom"), lieu:txt("lieu"), genre:txt("genre"), accord:txt("accord"), statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false};
+      const b = z.get(x.fichierBrut);
+      if (b) Object.assign(v, {net:true, brut:b.buffer, typeBrut:txt("typeBrut"), dureeBrut:+x.dureeBrut || v.duree}); else if (x.net === false) v.net = false;
+      await ecrire("voix", v); voix.push(v); n++;
+    }
+  } catch { menu(); mesVoix(); return avis("Impossible de tout ajouter. Choisis un fichier ZIP créé par Haala et vérifie l'espace libre."); }
+  menu(); mesVoix(); avis(n || maj ? `${n} voix ajoutée${n > 1 ? "s" : ""}, ${maj} avis reçu${maj > 1 ? "s" : ""}.` : "Ces voix sont déjà ici.");
+}
+
+/* Les voix enregistrées avant l'isolation sont nettoyées ici ; l'original est gardé. */
+async function rattraper() {
+  let n = 0;
+  for (const v of [...voix]) {
+    if (v.net !== undefined) continue;
+    let r; try { r = await nettoyer(v.audio); } catch { continue; }
+    if (!voix.includes(v)) continue;
+    Object.assign(v, r.voix ? {brut:v.audio, typeBrut:v.type, dureeBrut:v.duree, audio:r.audio, type:r.type, duree:r.duree, net:true, sauve:false} : {net:false});
+    await ecrire("voix", v).catch(() => {}); if (r.voix) n++;
+  }
+  if (n && !enreg && !essai) avis(`${n} ancienne${n > 1 ? "s" : ""} voix isolée${n > 1 ? "s" : ""} du bruit.`);
+}
+
+/* Personnes : un même téléphone peut servir à tout le village */
+$("p-lieu").innerHTML = '<option value="">Choisir</option>' + LIEUX.map(l => `<option>${l}</option>`).join("");
+const montrerMoi = () => $("qui").textContent = moi ? moi.nom : "Qui parle ?";
+// Les premiers accords parlaient seulement du pular : on le redemande avant une autre langue.
+const permis = () => moi && (moi.portee === "langues" || etat.langue === "pular");
+let renouveler = null;
+function profil() {
+  if (enreg) return;
+  renouveler = moi && !permis() ? moi : null;
+  $("p-nom").value = renouveler?.nom || ""; $("p-lieu").value = LIEUX.includes(renouveler?.lieu) ? renouveler.lieu : ""; $("p-voix").value = renouveler?.voix || ""; $("p-accord").checked = false;
+  $("p-titre").textContent = renouveler ? "Redonne ton accord" : "Qui parle\u00a0?"; $("p-info").hidden = !renouveler;
+  $("connus").innerHTML = gens.map(g => `<button class="${g === moi ? "plein" : "doux"}" type="button" data-g="${esc(g.id)}">${esc(g.nom)}</button>`).join("");
+  $("profil").showModal();
+}
+const choisir = g => { moi = g; etat.moi = g.id; essai = null; montrerMoi(); $("profil").close(); vue(etat.vue); };
+$("qui").onclick = profil; $("p-fermer").onclick = () => $("profil").close();
+$("p-lire").onclick = () => dire("accord", document.querySelector(".accord span").textContent);
+$("connus").onclick = e => { const b = e.target.closest("button"); if (b) choisir(gens.find(g => g.id === b.dataset.g)); };
+$("f-profil").onsubmit = async e => {
+  e.preventDefault();
+  const g = {id:renouveler?.id || uid(), portee:"langues", nom:$("p-nom").value.trim(), lieu:$("p-lieu").value, voix:$("p-voix").value, accord:new Date().toISOString()};
+  if (!g.nom) return $("p-nom").focus();
+  try { await ecrire("gens", g); } catch { return avis("Plus de place sur le téléphone."); }
+  gens = [...gens.filter(x => x.id !== g.id), g]; e.target.reset(); choisir(g);
+};
+
+/* Choix de la langue */
+function choixLangue() {
+  if (enreg) return avis("Arrête d'abord l'enregistrement.");
+  $("l-liste").innerHTML = langues().map(tuileL).join(""); $("l-fermer").hidden = !etat.langue;
+  $("langues").showModal(); $("l-titre").focus();
+}
+function parlerEn(id) {
+  if (enreg) return;
+  etat.langue = id; essai = null; travail = 0; tour++; passees.clear(); retenir(); montrerLangue();
+  if ($("langues").open) $("langues").close();
+  vue(etat.vue); parLangue.has(id) ? dire("l-" + id, nomL(id)) : lecteur.pause();
+}
+const montrerLangue = () => { $("langue").textContent = etat.langue ? nomL(etat.langue) : "Langue"; };
+$("langue").onclick = choixLangue; $("l-fermer").onclick = () => $("langues").close();
+$("langues").oncancel = e => { if (!etat.langue) e.preventDefault(); };
+$("l-liste").onclick = e => { const b = e.target.closest("button"); if (b) parlerEn(b.dataset.l); };
+$("l-autre").onsubmit = e => {
+  e.preventDefault();
+  const n = $("l-nom").value.trim().replace(/\s+/g, " "); if (!n) return;
+  const plat = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  e.target.reset(); parlerEn(langues().find(id => plat(nomL(id)) === plat(n)) || "autre:" + n[0].toLocaleUpperCase("fr") + n.slice(1));
+};
+
+/* Menu */
+const VERIF = ["Vérifier", '<path d="M4 13l5 5L20 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>', verifier];
+const VUES = {accueil:["Accueil", '<path d="M3 11.5L12 3l9 8.5V21h-6v-6H9v6H3z"/>', accueil], verifier:VERIF, parler:["Parler", '<rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', parler], apprendre:["Apprendre", '<path d="M12 6Q7 3 2 4.5v14Q7 17 12 20zM12 6q5-3 10-1.5v14Q17 17 12 20z"/>', apprendre], voix:["Voix", '<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>', mesVoix]};
+function menu() {
+  const n = ici().filter(v => v.statut === "attente").length;
+  $("nav").innerHTML = Object.entries(VUES).map(([id, [t, s]]) => `<button type="button" data-v="${id}" ${id === etat.vue ? 'aria-current="page"' : ""} class="n-${id}"><svg viewBox="0 0 24 24">${s}</svg><span>${t}${id === "verifier" && n ? ` <span>${n}</span>` : ""}</span></button>`).join("");
+}
+function vue(id) {
+  if (enreg) return avis("Arrête d'abord l'enregistrement.");
+  lecteur.pause();
+  etat.vue = VUES[id] ? id : "accueil"; retenir();
+  for (const k in VUES) $("v-" + k).hidden = k !== etat.vue;
+  $("avis").hidden = true; menu(); VUES[etat.vue][2](); document.querySelector("main").scrollTop = 0;
+}
+$("nav").onclick = e => { const b = e.target.closest("button"); if (b) vue(b.dataset.v); };
+
+const enCours = () => window.claude && etat.vue === "parler"; // la page se recharge après l'accord du micro
+(async () => {
+  await ouvrir();
+  try { [voix, gens] = await Promise.all([lireTout("voix"), lireTout("gens")]); } catch { avis("Les voix gardées n'ont pas pu être lues."); }
+  for (const v of voix) v.langue ||= "pular"; // voix d'avant le choix de la langue
+  moi = gens.find(g => g.id === etat.moi) || null;
+  if (!etat.langue && voix.length) etat.langue = "pular";
+  const nouveau = !etat.langue; if (nouveau) etat.langue = "pular";
+  montrerLangue();
+  montrerMoi(); vue(enCours() ? "parler" : "accueil");
+  if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli Haala."; $("installer").hidden = false; }
+  else $("installer").hidden = !iphone || !!window.claude || navigator.standalone === true;
+  navigator.storage?.persist?.().catch(() => {});
+  if (window.claude) dl = await claude.use("downloads").catch(() => null);
+  else if (!tel && navigator.serviceWorker) {
+    const avant = navigator.serviceWorker.controller; // nouvelle version : recharger dès que personne n'enregistre
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (avant && !enreg && !essai && !travail && !document.querySelector("dialog[open]")) location.reload(); });
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  if (nouveau) { etat.langue = null; retenir(); montrerLangue(); choixLangue(); }
+  setTimeout(rattraper, 1500);
+})();
+}
