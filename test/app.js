@@ -49,7 +49,7 @@ const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfo
 const taire = () => { try { tel ? tel.taire() : speechSynthesis.cancel(); } catch {} };
 const lecteur = new Audio(); let url;
 function jouerSon(audio, type) {
-  taire();
+  taire(); lecteur.onended = null;
   if (url) URL.revokeObjectURL(url);
   lecteur.src = url = URL.createObjectURL(new Blob([audio], {type}));
   lecteur.play().catch(e => e.name !== "AbortError" && avis("Ce téléphone ne peut pas lire cette voix."));
@@ -57,7 +57,7 @@ function jouerSon(audio, type) {
 const jouer = v => jouerSon(v.audio, v.type);
 // Voix ElevenLabs dans sons/ ; à défaut, la voix du téléphone.
 function dire(nom, texte) {
-  taire(); lecteur.src = `sons/${nom}.mp3`;
+  taire(); lecteur.onended = null; lecteur.src = `sons/${nom}.mp3`;
   lecteur.play().catch(e => {
     if (e.name === "AbortError" || !texte) return;
     if (tel) return tel.lire(texte);
@@ -65,6 +65,15 @@ function dire(nom, texte) {
     const u = new SpeechSynthesisUtterance(texte); u.lang = "fr-FR"; speechSynthesis.speak(u);
   });
 }
+
+/* À quoi sert la voix : montré à la première ouverture, puis depuis l'accueil */
+const but = () => { $("but").showModal(); $("but").scrollTop = 0; $("b-titre").focus(); };
+$("b-lire").onclick = () => dire("but", [...document.querySelectorAll("#but h2, #but p")].map(e => e.textContent).join(" "));
+$("b-ok").onclick = () => $("but").close();
+$("but").onclose = () => {
+  etat.but = 1; retenir(); lecteur.pause(); taire();
+  if (!etat.langue) { choixLangue(); dire("bienvenue", "Bienvenue sur Beau 4\u00a0! Choisis ta région, touche le micro, et parle\u00a0!"); }
+};
 
 /* Accueil */
 const MISSION = 5, COULEUR = {images:"#d96b00", compter:"#2f5fe8", saluer:"#0b8f5e", sante:"#dc2f4b", champ:"#5a870c", ecole:"#7a45e0", raconter:"#a8441a"};
@@ -85,7 +94,7 @@ const pays = () => { const n = REGIONS.filter(r => nVoix(r) >= PLEIN).length; re
 const tuileL = id => { const n = voix.filter(v => v.langue === id).length; return `<button type="button" data-l="${esc(id)}" style="--t:${teinte(id)}" aria-pressed="${id === etat.langue}"><b>${esc(nomL(id))}</b><span>${n ? `${n} voix` : "À commencer"}</span></button>`; };
 function accueil() {
   const n = duJour(), s = serie(), att = ici().filter(v => v.statut === "attente").length, ok = ici().filter(v => v.statut === "ok").length, L = bas(etat.langue);
-  $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Ta voix apprend le ${esc(L)} à l'IA.</p><button class="pastille" id="a-son" type="button">${JOUER}Écouter</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
+  $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Ta voix en ${esc(L)} aidera un enfant à comprendre l'école.</p><button class="pastille" id="a-but" type="button">Comment\u00a0?</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
    <button class="mission" id="a-mission" type="button"><span><b>${n >= MISSION ? "Mission du jour réussie" : "Mission du jour"}</b><span>${n >= MISSION ? `${n} voix aujourd'hui. Continue si tu veux\u00a0!` : `Dis ${MISSION} phrases en ${esc(L)}`}</span><span class="jauge"><i style="width:${Math.min(100, n / MISSION * 100)}%"></i></span></span><strong>${Math.min(n, MISSION)}/${MISSION}</strong></button>
    ${pays()}
    <ul class="stats"><li><b>${miennes().length}</b>mes voix</li><li><b>${s}</b>jour${s > 1 ? "s" : ""} de suite</li><li><b>${ok}</b>validée${ok > 1 ? "s" : ""}</li></ul>
@@ -96,7 +105,7 @@ function accueil() {
    <h3>Choisis un thème</h3>
    <div class="tuiles">${THEMES.map(([id, t]) => { const l = PHRASES.filter(p => p.theme === id), f = l.filter(p => faite(p.id)).length; return `<button type="button" data-t="${id}" style="--t:${COULEUR[id]}"><img src="images/${id}.webp" alt="" width="84" height="84"><b>${t}</b><span>${f} sur ${l.length}</span><span class="jauge"><i style="width:${f / l.length * 100}%"></i></span></button>`; }).join("")}
    <button type="button" data-jeu style="--t:#9a6a00"><img src="images/jeu.webp" alt="" width="84" height="84"><b>Jeu d'écoute</b><span>Trouve la bonne image</span></button></div>`;
-  $("a-son").onclick = () => dire("bienvenue", "Bienvenue sur Beau 4\u00a0! Choisis ta région, touche le micro, et parle\u00a0!");
+  $("a-but").onclick = but;
   $("a-langues").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.l ? parlerEn(b.dataset.l) : choixLangue(); };
   $("a-pays").onclick = e => { const r = e.target.closest("[data-r]"); if (r) choixLangue(r.dataset.r); };
   if ($("a-carte")) $("a-carte").onclick = carte;
@@ -105,7 +114,7 @@ function accueil() {
   document.querySelector(".tuiles").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("jeu" in b.dataset) return vue("apprendre"); ouvrirTheme(b.dataset.t); vue("parler"); };
 }
 function feter() {
-  $("f-texte").textContent = `${MISSION} voix aujourd'hui. Merci, tu fais grandir le ${bas(etat.langue)}\u00a0!`;
+  $("f-texte").textContent = `${MISSION} voix aujourd'hui. Merci\u00a0! Tes voix aideront un enfant à apprendre en ${bas(etat.langue)}.`;
   document.querySelector(".confettis").innerHTML = Array.from({length:36}, (_, i) => `<i style="left:${Math.random() * 100}%;background:${Object.values(COULEUR)[i % 7]};animation-delay:${(Math.random() * .8).toFixed(2)}s"></i>`).join("");
   $("fete").showModal(); dire("bravo", "Bravo\u00a0! Mission accomplie\u00a0!");
 }
@@ -128,7 +137,7 @@ async function carte() {
   ligne(`porte le ${bas(etat.langue)}`, 1010, 92, "Baloo", "#ffd23f");
   ligne(`${r === AUTRES ? "" : r[1] + ", "}${n} voix donnée${n > 1 ? "s" : ""}`, 1090, 46, "Andika", "#fff");
   x.fillStyle = "#fff"; x.fillRect(0, 1170, 1080, 180);
-  ligne("Beau 4", 1258, 76, "Baloo", "#1b278e"); ligne("La voix de nos langues", 1318, 40, "Andika", "#1b278e");
+  ligne("Beau 4", 1258, 76, "Baloo", "#1b278e"); ligne("Ma voix aide les enfants à apprendre", 1318, 40, "Andika", "#1b278e");
   image = await new Promise(ok => c.toBlob(ok, "image/png")); if (!image) return avis("La carte n'a pas pu être créée.");
   if (imageUrl) URL.revokeObjectURL(imageUrl);
   $("g-image").src = imageUrl = URL.createObjectURL(image); $("g-image").alt = `${nom} porte le ${bas(etat.langue)}, ${n} voix`;
@@ -283,15 +292,17 @@ const hasard = l => l[Math.floor(Math.random() * l.length)];
 const melange = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const validees = id => ici().filter(v => v.item === id && v.statut === "ok");
 const apprenables = () => PHRASES.filter(p => p.svg && validees(p.id).length);
+// D'abord la langue de l'enfant, ensuite le français.
+function deuxLangues(id) { jouer(hasard(validees(id))); lecteur.onended = () => dire(id, parId.get(id).fr); }
 function apprendre() {
   const l = apprenables(), s = $("v-apprendre");
   s.innerHTML = l.length < 3
-    ? `<img class="tete" src="images/jeu.webp" alt="" width="150" height="150"><h2>Les leçons naissent de vos voix</h2><p>Il faut 3 images ou nombres enregistrés en ${esc(bas(etat.langue))} puis vérifiés pour ouvrir le jeu. Il y en a ${l.length} pour l'instant.</p><button class="plein" id="y-aller" type="button">Enregistrer une image</button>`
-    : `<h2>Écoute et trouve</h2><p>Touche une image pour entendre son nom en ${esc(bas(etat.langue))}.</p><button class="plein" id="y-jeu" type="button">Commencer le jeu</button>`;
-  s.innerHTML += `<div class="grille">${l.map(p => `<button type="button" data-i="${p.id}">${p.svg}</button>`).join("")}</div>`;
+    ? `<img class="tete" src="images/jeu.webp" alt="" width="150" height="150"><h2>Les leçons naissent de vos voix</h2><p>L'enfant entend le mot dans sa langue, puis en français.</p><p>Il faut 3 images ou nombres enregistrés en ${esc(bas(etat.langue))} puis vérifiés pour ouvrir le jeu. Il y en a ${l.length} pour l'instant.</p><button class="plein" id="y-aller" type="button">Enregistrer une image</button>`
+    : `<h2>Écoute et trouve</h2><p>Touche une image : son nom en ${esc(bas(etat.langue))}, puis en français.</p><button class="plein" id="y-jeu" type="button">Commencer le jeu</button>`;
+  s.innerHTML += `<div class="grille">${l.map(p => `<button type="button" data-i="${p.id}">${p.svg}<span>${p.fr}</span></button>`).join("")}</div>`;
   if ($("y-aller")) $("y-aller").onclick = () => { aller(PHRASES.find(p => p.theme === "images" && !faite(p.id))?.id || "img-eau"); vue("parler"); };
   if ($("y-jeu")) $("y-jeu").onclick = jeu;
-  s.querySelector(".grille").onclick = e => { const b = e.target.closest("button"); if (b) jouer(hasard(validees(b.dataset.i))); };
+  s.querySelector(".grille").onclick = e => { const b = e.target.closest("button"); if (b) deuxLangues(b.dataset.i); };
 }
 function jeu() {
   const s = $("v-apprendre"), l = apprenables(), N = Math.min(8, Math.max(5, l.length)), res = [];
@@ -303,7 +314,7 @@ function jeu() {
       $("y-fin").onclick = apprendre; $("y-re").onclick = jeu; return;
     }
     if (!file.length) file = melange(l);
-    const but = file.pop(), v = hasard(validees(but.id)), choix = melange([but, ...melange(l.filter(p => p !== but)).slice(0, 2)]);
+    const bon = file.pop(), v = hasard(validees(bon.id)), choix = melange([bon, ...melange(l.filter(p => p !== bon)).slice(0, 2)]);
     let faute = false, fini = false;
     s.innerHTML = `<div class="pas" role="img" aria-label="Question ${res.length + 1} sur ${N}">${Array.from({length:N}, (_, i) => `<i class="${i < res.length ? res[i] ? "bon" : "rate" : ""}"></i>`).join("")}</div>
       <button class="ecoute" id="y-son" type="button" aria-label="Écouter encore">${JOUER}</button><p class="consigne" id="y-dit">Quelle image as-tu entendue ?</p>
@@ -311,7 +322,7 @@ function jeu() {
     $("y-son").onclick = () => jouer(v); jouer(v);
     s.querySelector(".grille").onclick = e => {
       const b = e.target.closest("button"); if (!b || fini) return;
-      if (b.dataset.i === but.id) { fini = true; b.className = "juste"; $("y-dit").textContent = "Oui, c'est ça !"; res.push(!faute); $("y-suite").hidden = false; $("y-suite").focus(); }
+      if (b.dataset.i === bon.id) { fini = true; b.className = "juste"; $("y-dit").textContent = `Oui\u00a0! En français : ${bon.fr}`; dire(bon.id, bon.fr); res.push(!faute); $("y-suite").hidden = false; $("y-suite").focus(); }
       else { faute = true; b.className = "faux"; b.disabled = true; $("y-dit").textContent = "Pas celle-là. Écoute encore."; jouer(v); }
     };
     $("y-suite").onclick = tour;
@@ -504,7 +515,8 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (avant && !enreg && !essai && !travail && !document.querySelector("dialog[open]")) location.reload(); });
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
-  if (nouveau) { etat.langue = null; retenir(); montrerLangue(); choixLangue(); }
+  if (nouveau) { etat.langue = null; retenir(); montrerLangue(); }
+  if (!etat.but && !enCours()) but(); else if (nouveau) choixLangue();
   setTimeout(rattraper, 1500);
 })();
 }

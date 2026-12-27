@@ -95,6 +95,16 @@ main{overflow-y:auto;overflow-x:hidden}
 #g-info{margin:12px 0 0;text-align:center}
 .fete .plein+.doux{width:100%;margin-top:10px}
 
+/* À quoi sert la voix */
+.but{padding-top:0}
+.but img{display:block;width:calc(100% + 40px);max-width:none;margin:0 -20px 16px;height:auto;max-height:23vh;object-fit:cover;object-position:50% 20%}
+.but h2{outline:0;font-size:25px}.but p{margin:0 0 10px;line-height:1.35}
+.but ol{list-style:none;counter-reset:n;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.but li{counter-increment:n;display:flex;align-items:center;gap:12px;font-weight:700}
+.but li::before{content:counter(n);flex:none;width:30px;height:30px;border-radius:50%;background:var(--orange);color:#241000;display:grid;place-items:center;font:800 20px/1 Baloo,sans-serif}
+.but .deux{position:sticky;bottom:-20px;margin:0 -20px -20px;padding:10px 20px 20px;background:#fff}
+.grille button span{font-size:15px;line-height:1.2;margin-top:6px}
+
 /* Parler */
 .themes{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:4px 16px;scrollbar-width:none}
 .themes button{flex:none;background:var(--carte);border-radius:99px;padding:8px 16px;min-height:44px}
