@@ -1,10 +1,11 @@
 // Garde l'appli sur le téléphone pour l'utiliser sans internet. Changer le numéro à chaque mise à jour.
-importScripts("donnees.js");
+const N = 7;
+importScripts("donnees.js?" + N); // le numéro évite de relire une ancienne copie
 const TEST = /\/test\//.test(self.location.pathname), PREFIXE = TEST ? "test-haala-" : "haala-";
-const CACHE = PREFIXE + "6";
+const CACHE = PREFIXE + N;
 const FICHIERS = ["./", "index.html", "style.css", "donnees.js", "rnnoise.js", "rnnoise.wasm", "nettoyer.js", "zip.js", "app.js", "manifest.webmanifest", "icone-512.png", "icone-180.png", "polices/baloo-2-latin-800-normal.woff2",
   ...["latin", "latin-ext"].flatMap(j => [400, 700].map(g => `polices/andika-${j}-${g}-normal.woff2`)),
-  ...["perso", "verifier", "jeu", ...THEMES.map(t => t[0])].map(n => `images/${n}.webp`),
+  ...["quatre", "perso", "verifier", "jeu", ...THEMES.map(t => t[0])].map(n => `images/${n}.webp`),
   ...["bienvenue", "accord", "bravo", "langue", ...LANGUES.map(l => "l-" + l[0]), ...PHRASES.map(p => p.id)].map(n => `sons/${n}.mp3`)];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, {cache:"reload"})))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith(PREFIXE) && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

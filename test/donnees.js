@@ -40,3 +40,10 @@ const LANGUES = [
  ["kouranko","Kouranko","knk","ɛɔŋɲ"], ["lele","Lélé","llc","ɛɔŋɲ"], ["baga","Baga","mis",LETTRES], ["landouma","Landouma","ldm",LETTRES],
  ["nalou","Nalou","naj",LETTRES], ["coniagui","Coniagui","cou",LETTRES], ["bassari","Bassari","bsc",LETTRES], ["badiaranke","Badiaranké","pbp",LETTRES]
 ];
+// Régions : [id, nom, langues, couleur, haut et bas de sa partie dans images/quatre.webp (en %)]
+const REGIONS = [
+ ["basse","Basse-Guinée",["soussou","baga","nalou","landouma"],"#08749a",9,52],
+ ["moyenne","Moyenne-Guinée",["pular","diakhanke","coniagui","bassari","badiaranke"],"#2f7a1c",9,50],
+ ["haute","Haute-Guinée",["malinke","kouranko","dialonke","lele"],"#b84c00",51,78],
+ ["foret","Guinée forestière",["kissi","toma","guerze","kono","mano","konianke"],"#0a5f42",50,91]
+];

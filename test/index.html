@@ -2,12 +2,12 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Haala, la voix de nos langues</title>
-<meta name="claude:search" content="Application pour téléphone qui recueille des voix dans les langues de Guinée : pular, malinké, soussou, kissi, guerzé, toma, bambara et d'autres. Logo : un masque Nimba en bois avec un casque audio orange. Accueil coloré avec un personnage 3D en boubou indigo, mission du jour et thèmes illustrés. On regarde une image ou une phrase en français, on la dit dans sa langue, la voix est nettoyée du bruit, une autre personne vérifie, puis les voix servent à un jeu d'écoute. Collecte vocale, dataset audio, apprentissage de langue.">
+<title>Beau 4, la voix de nos langues</title>
+<meta name="claude:search" content="Application pour téléphone qui recueille des voix dans les langues de Guinée : pular, malinké, soussou, kissi, guerzé, toma, bambara et d'autres. Logo : un grand 4 en forme de bulle de parole, avec les 4 régions naturelles : mer, montagnes et cascade, savane et baobab, forêt. Accueil coloré avec un personnage 3D en boubou indigo, mission du jour, le 4 qui se colore quand les voix augmentent, carte à partager et thèmes illustrés. On regarde une image ou une phrase en français, on la dit dans sa langue, la voix est nettoyée du bruit, une autre personne vérifie, puis les voix servent à un jeu d'écoute. Collecte vocale, dataset audio, apprentissage de langue.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Haala">
+<meta name="apple-mobile-web-app-title" content="Beau 4">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icone-180.png">
 <meta name="theme-color" content="#2536b8">
@@ -18,14 +18,14 @@
 <body>
 <header>
   <div class="barre">
-    <h1><img src="icone-180.png" alt="" width="34" height="34">Haala</h1>
+    <h1><img src="icone-180.png" alt="" width="34" height="34">Beau 4</h1>
     <button id="langue" class="qui langue" type="button" aria-haspopup="dialog"></button>
     <button id="qui" class="qui" type="button"></button>
   </div>
 </header>
 
 <main>
-  <p id="installer" class="installer" hidden>Pour installer Haala : touche <svg viewBox="0 0 24 24" role="img" aria-label="Partager"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> puis « Sur l'écran d'accueil ». Enregistre ensuite tes voix dans l'appli installée, pas ici.</p>
+  <p id="installer" class="installer" hidden>Pour installer Beau 4 : touche <svg viewBox="0 0 24 24" role="img" aria-label="Partager"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> puis « Sur l'écran d'accueil ». Enregistre ensuite tes voix dans l'appli installée, pas ici.</p>
   <section id="v-accueil" class="vue"></section>
   <section id="v-parler" class="vue" hidden>
     <div class="themes" id="themes" role="group" aria-label="Thèmes"></div>
@@ -84,11 +84,13 @@
 </dialog>
 <dialog id="langues">
   <h2 id="l-titre" tabindex="-1">Quelle langue parles-tu ?</h2>
+  <div id="l-regions"><div id="l-quatre"></div><div id="l-boutons" class="langues"></div></div>
   <div id="l-liste" class="langues"></div>
   <form id="l-autre"><label for="l-nom">Ta langue n'est pas là ? Écris son nom</label><div class="ligne"><input id="l-nom" type="text" maxlength="40" required autocomplete="off"><button class="plein" type="submit">Ajouter</button></div></form>
-  <button id="l-fermer" class="doux" type="button">Fermer</button>
+  <button id="l-retour" class="doux" type="button">Voir les 4 régions</button><button id="l-fermer" class="doux" type="button">Fermer</button>
 </dialog>
-<dialog id="fete" class="fete"><div class="confettis" aria-hidden="true"></div><img src="images/jeu.webp" alt="" width="150" height="150"><h2>Mission accomplie !</h2><p id="f-texte"></p><button id="f-ok" class="plein" type="button">Continuer</button></dialog>
+<dialog id="fete" class="fete"><div class="confettis" aria-hidden="true"></div><img src="images/jeu.webp" alt="" width="150" height="150"><h2>Mission accomplie !</h2><p id="f-texte"></p><button id="f-carte" class="plein" type="button">Voir ma carte</button><button id="f-ok" class="doux" type="button">Continuer</button></dialog>
+<dialog id="partage"><h2 id="g-titre" tabindex="-1">Ta carte</h2><img id="g-image" alt="" width="1080" height="1350"><p id="g-info"></p><div class="deux"><button id="g-fermer" class="doux" type="button">Fermer</button><button id="g-ok" class="plein" type="button">Partager</button></div></dialog>
 <dialog id="confirme"><p id="c-texte"></p><div class="deux"><button id="c-non" class="doux" type="button">Annuler</button><button id="c-oui" class="plein" type="button">Supprimer</button></div></dialog>
 <div id="avis" role="status" hidden></div>
 <script src="donnees.js"></script>

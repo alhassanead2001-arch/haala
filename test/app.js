@@ -26,10 +26,10 @@ const ecrire = (t, o) => base ? op(t, "readwrite", s => s.put(o)) : Promise.reso
 const effacer = (t, id) => base ? op(t, "readwrite", s => s.delete(id)) : Promise.resolve();
 
 /* Langues : une langue ajoutée à la main a pour id « autre:Son nom » */
-const parLangue = new Map(LANGUES.map(l => [l[0], l])), TEINTES = ["#2f5fe8", "#c25500", "#0b8f5e", "#dc2f4b", "#7a45e0", "#a8441a", "#5a870c", "#0b7f95", "#b02a86", "#8a6100"];
+const parLangue = new Map(LANGUES.map(l => [l[0], l])), AUTRES = ["autres", "Autres langues", [], "#6a3fd0"];
 const nomL = id => parLangue.get(id)?.[1] || id.slice(6), bas = id => nomL(id).toLocaleLowerCase("fr");
 const langueOk = id => parLangue.has(id) || /^autre:\S.{0,39}$/.test(id);
-const teinte = id => TEINTES[Math.max(0, langues().indexOf(id)) % TEINTES.length];
+const regionDe = id => REGIONS.find(r => r[2].includes(id)) || AUTRES, teinte = id => regionDe(id)[3];
 const langues = () => [...new Set([...parLangue.keys(), ...voix.map(v => v.langue), etat.langue].filter(Boolean))];
 
 let voix = [], gens = [], moi = null, dl = null;
@@ -78,20 +78,28 @@ function serie() {
   let n = 0; while (j.has(d.getTime())) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+/* Le 4 des régions : gris au départ, chaque voix gardée sur ce téléphone fait monter la couleur de sa région */
+const PLEIN = 25, nVoix = r => voix.filter(v => regionDe(v.langue) === r).length;
+const quatre = plein => `<div class="quatre" aria-hidden="true"><img src="images/quatre.webp" alt="" width="800" height="800"${plein ? ' class="plein4"' : ""}>${REGIONS.map(r => { const f = Math.min(1, nVoix(r) / PLEIN); return `<span class="z-${r[0]}" data-r="${r[0]}">${plein || !f ? "" : `<img src="images/quatre.webp" alt="" style="clip-path:inset(${f < 1 ? r[5] - f * (r[5] - r[4]) : 0}% 0 0)">`}</span>`; }).join("")}</div>`;
+const pays = () => { const n = REGIONS.filter(r => nVoix(r) >= PLEIN).length; return `<div class="pays" id="a-pays"><h3>${n === 4 ? "La Guinée est en couleurs\u00a0!" : "Colore la Guinée"}</h3><p>${PLEIN} voix sur ce téléphone colorent une région.</p><div>${quatre()}<div class="legende">${REGIONS.map(r => `<button type="button" data-r="${r[0]}" style="--t:${r[3]}" ${r === regionDe(etat.langue) ? 'aria-current="true"' : ""}><b>${r[1]}</b><span>${nVoix(r)} voix</span></button>`).join("")}</div></div></div>`; };
 const tuileL = id => { const n = voix.filter(v => v.langue === id).length; return `<button type="button" data-l="${esc(id)}" style="--t:${teinte(id)}" aria-pressed="${id === etat.langue}"><b>${esc(nomL(id))}</b><span>${n ? `${n} voix` : "À commencer"}</span></button>`; };
 function accueil() {
   const n = duJour(), s = serie(), att = ici().filter(v => v.statut === "attente").length, ok = ici().filter(v => v.statut === "ok").length, L = bas(etat.langue);
   $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Ta voix apprend le ${esc(L)} à l'IA.</p><button class="pastille" id="a-son" type="button">${JOUER}Écouter</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
    <button class="mission" id="a-mission" type="button"><span><b>${n >= MISSION ? "Mission du jour réussie" : "Mission du jour"}</b><span>${n >= MISSION ? `${n} voix aujourd'hui. Continue si tu veux\u00a0!` : `Dis ${MISSION} phrases en ${esc(L)}`}</span><span class="jauge"><i style="width:${Math.min(100, n / MISSION * 100)}%"></i></span></span><strong>${Math.min(n, MISSION)}/${MISSION}</strong></button>
+   ${pays()}
    <ul class="stats"><li><b>${miennes().length}</b>mes voix</li><li><b>${s}</b>jour${s > 1 ? "s" : ""} de suite</li><li><b>${ok}</b>validée${ok > 1 ? "s" : ""}</li></ul>
    ${att ? `<button class="bandeau" id="a-verif" type="button"><img src="images/verifier.webp" alt="" width="64" height="64"><span><b>${att} voix à vérifier</b><span>Écoute et dis si c'est bien dit</span></span></button>` : ""}
+   ${miennes().length >= MISSION ? `<button class="bandeau" id="a-carte" type="button"><img src="icone-180.png" alt="" width="60" height="60"><span><b>Ma carte à partager</b><span>Montre que tu portes ta langue</span></span></button>` : ""}
    <h3>Nos langues</h3>
-   <div class="bande" id="a-langues">${[...langues()].sort((a, b) => (b === etat.langue) - (a === etat.langue)).slice(0, 8).map(id => tuileL(id)).join("")}<button type="button" class="toutes" data-l="">Toutes les langues</button></div>
+   <div class="bande" id="a-langues">${[...langues()].sort((a, b) => (b === etat.langue) - (a === etat.langue) || (regionDe(b) === regionDe(etat.langue)) - (regionDe(a) === regionDe(etat.langue))).slice(0, 8).map(id => tuileL(id)).join("")}<button type="button" class="toutes" data-l="">Toutes les langues</button></div>
    <h3>Choisis un thème</h3>
    <div class="tuiles">${THEMES.map(([id, t]) => { const l = PHRASES.filter(p => p.theme === id), f = l.filter(p => faite(p.id)).length; return `<button type="button" data-t="${id}" style="--t:${COULEUR[id]}"><img src="images/${id}.webp" alt="" width="84" height="84"><b>${t}</b><span>${f} sur ${l.length}</span><span class="jauge"><i style="width:${f / l.length * 100}%"></i></span></button>`; }).join("")}
    <button type="button" data-jeu style="--t:#9a6a00"><img src="images/jeu.webp" alt="" width="84" height="84"><b>Jeu d'écoute</b><span>Trouve la bonne image</span></button></div>`;
-  $("a-son").onclick = () => dire("bienvenue", "Bienvenue sur Haala\u00a0! Choisis ta langue, touche le micro, et parle\u00a0!");
+  $("a-son").onclick = () => dire("bienvenue", "Bienvenue sur Beau 4\u00a0! Choisis ta région, touche le micro, et parle\u00a0!");
   $("a-langues").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.l ? parlerEn(b.dataset.l) : choixLangue(); };
+  $("a-pays").onclick = e => { const r = e.target.closest("[data-r]"); if (r) choixLangue(r.dataset.r); };
+  if ($("a-carte")) $("a-carte").onclick = carte;
   $("a-mission").onclick = () => { ouvrirTheme(parId.get(etat.item).theme); vue("parler"); };
   if ($("a-verif")) $("a-verif").onclick = () => vue("verifier");
   document.querySelector(".tuiles").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("jeu" in b.dataset) return vue("apprendre"); ouvrirTheme(b.dataset.t); vue("parler"); };
@@ -102,6 +110,40 @@ function feter() {
   $("fete").showModal(); dire("bravo", "Bravo\u00a0! Mission accomplie\u00a0!");
 }
 $("f-ok").onclick = () => { $("fete").close(); vue("accueil"); };
+$("f-carte").onclick = () => { $("f-ok").onclick(); carte(); };
+
+/* Carte à partager : une image avec le prénom, la langue et le nombre de voix. Rien d'autre ne sort du téléphone. */
+let image = null, imageUrl;
+async function carte() {
+  const r = regionDe(etat.langue), n = miennes().filter(v => v.langue === etat.langue).length, L = nomL(etat.langue), nom = moi?.nom || "Moi";
+  if (!n) return avis(`Dis d'abord une phrase en ${bas(etat.langue)}.`);
+  const c = document.createElement("canvas"), x = c.getContext("2d"), q = new Image(); c.width = 1080; c.height = 1350; q.src = "images/quatre.webp";
+  try { await Promise.all([q.decode(), document.fonts.load("800 90px Baloo", nom + L), document.fonts.load("400 40px Andika", nom + L)]); } catch { return avis("La carte n'a pas pu être créée."); }
+  x.fillStyle = r[3]; x.fillRect(0, 0, 1080, 1350); x.textAlign = "center";
+  x.strokeStyle = "rgba(255,255,255,.12)"; x.lineWidth = 7;
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 9; j++) for (const k of [1, .45]) { const a = i * 180, b = j * 180 - 20, w = 60 * k, h = 76 * k; x.beginPath(); x.moveTo(a, b - h); x.lineTo(a + w, b); x.lineTo(a, b + h); x.lineTo(a - w, b); x.closePath(); x.stroke(); }
+  x.fillStyle = "#1b278e"; x.beginPath(); x.arc(540, 420, 372, 0, 7); x.fill(); x.drawImage(q, 180, 60, 720, 720);
+  const ligne = (t, y, taille, police, coul) => { x.fillStyle = coul; do x.font = `${police === "Baloo" ? 800 : 400} ${taille}px ${police}, Andika, sans-serif`; while (x.measureText(t).width > 960 && (taille -= 4) > 24); x.fillText(t, 540, y); };
+  ligne(nom, 905, 92, "Baloo", "#fff");
+  ligne(`porte le ${bas(etat.langue)}`, 1010, 92, "Baloo", "#ffd23f");
+  ligne(`${r === AUTRES ? "" : r[1] + ", "}${n} voix donnée${n > 1 ? "s" : ""}`, 1090, 46, "Andika", "#fff");
+  x.fillStyle = "#fff"; x.fillRect(0, 1170, 1080, 180);
+  ligne("Beau 4", 1258, 76, "Baloo", "#1b278e"); ligne("La voix de nos langues", 1318, 40, "Andika", "#1b278e");
+  image = await new Promise(ok => c.toBlob(ok, "image/png")); if (!image) return avis("La carte n'a pas pu être créée.");
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  $("g-image").src = imageUrl = URL.createObjectURL(image); $("g-image").alt = `${nom} porte le ${bas(etat.langue)}, ${n} voix`;
+  $("g-ok").hidden = !!tel; $("g-info").textContent = tel ? "Fais une capture d'écran pour la partager." : "Seule cette image est partagée, jamais ta voix.";
+  $("partage").showModal(); $("g-titre").focus();
+}
+$("g-fermer").onclick = () => $("partage").close();
+$("g-ok").onclick = async () => {
+  const f = new File([image], "beau-4.png", {type:"image/png"});
+  try {
+    if (dl) await dl.save({filename:f.name, data:image});
+    else if (navigator.canShare?.({files:[f]})) await navigator.share({files:[f]});
+    else { const a = document.createElement("a"); a.href = imageUrl; a.download = f.name; a.click(); }
+  } catch (e) { if (e.name !== "AbortError" && e.code !== "declined") avis("Le partage a échoué. Fais une capture d'écran."); }
+};
 
 /* Parler */
 let flux, enreg, morceaux, debut, tic, essai = null, ctx, demande = false, travail = 0, tour = 0;
@@ -347,7 +389,7 @@ async function ajouter(f) {
       if (b) Object.assign(v, {net:true, brut:b.buffer, typeBrut:txt("typeBrut"), dureeBrut:+x.dureeBrut || v.duree}); else if (x.net === false) v.net = false;
       await ecrire("voix", v); voix.push(v); n++;
     }
-  } catch { menu(); mesVoix(); return avis("Impossible de tout ajouter. Choisis un fichier ZIP créé par Haala et vérifie l'espace libre."); }
+  } catch { menu(); mesVoix(); return avis("Impossible de tout ajouter. Choisis un fichier ZIP créé par Beau 4 et vérifie l'espace libre."); }
   menu(); mesVoix(); avis(n || maj ? `${n} voix ajoutée${n > 1 ? "s" : ""}, ${maj} avis reçu${maj > 1 ? "s" : ""}.` : "Ces voix sont déjà ici.");
 }
 
@@ -391,19 +433,33 @@ $("f-profil").onsubmit = async e => {
 };
 
 /* Choix de la langue */
-function choixLangue() {
+function choixLangue(region) {
   if (enreg) return avis("Arrête d'abord l'enregistrement.");
-  $("l-liste").innerHTML = langues().map(tuileL).join(""); $("l-fermer").hidden = !etat.langue;
-  $("langues").showModal(); $("l-titre").focus();
+  const r = region && [...REGIONS, AUTRES].find(r => r[0] === region);
+  $("l-regions").hidden = !!r; $("l-liste").hidden = $("l-autre").hidden = $("l-retour").hidden = !r;
+  $("l-fermer").hidden = !etat.langue;
+  if (r) { $("l-titre").textContent = r[1]; $("l-liste").innerHTML = langues().filter(id => regionDe(id) === r).map(tuileL).join(""); }
+  else {
+    $("l-titre").textContent = "D'où vient ta langue\u00a0?"; $("l-quatre").innerHTML = quatre(true);
+    $("l-boutons").innerHTML = [...REGIONS, AUTRES].map(r => `<button type="button" data-r="${r[0]}" style="--t:${r[3]}" aria-pressed="${!!etat.langue && regionDe(etat.langue) === r}"><b>${r[1]}</b><span>${r === AUTRES ? "Bambara, ou la tienne" : r[2].slice(0, 2).map(nomL).join(", ") + "…"}</span></button>`).join("");
+  }
+  if (!$("langues").open) $("langues").showModal();
+  $("langues").scrollTop = 0; $("l-titre").focus();
 }
+$("l-regions").onclick = e => { const r = e.target.closest("[data-r]"); if (r) choixLangue(r.dataset.r); };
+$("l-retour").onclick = () => choixLangue();
 function parlerEn(id) {
   if (enreg) return;
   etat.langue = id; essai = null; travail = 0; tour++; passees.clear(); retenir(); montrerLangue();
   if ($("langues").open) $("langues").close();
   vue(etat.vue); parLangue.has(id) ? dire("l-" + id, nomL(id)) : lecteur.pause();
 }
-const montrerLangue = () => { $("langue").textContent = etat.langue ? nomL(etat.langue) : "Langue"; };
-$("langue").onclick = choixLangue; $("l-fermer").onclick = () => $("langues").close();
+const montrerLangue = () => {
+  $("langue").textContent = etat.langue ? nomL(etat.langue) : "Langue";
+  const c = etat.langue ? teinte(etat.langue) : "#2536b8"; // le décor prend la couleur de la région
+  document.documentElement.style.setProperty("--r", c); document.querySelector("[name=theme-color]").content = c;
+};
+$("langue").onclick = () => choixLangue(); $("l-fermer").onclick = () => $("langues").close();
 $("langues").oncancel = e => { if (!etat.langue) e.preventDefault(); };
 $("l-liste").onclick = e => { const b = e.target.closest("button"); if (b) parlerEn(b.dataset.l); };
 $("l-autre").onsubmit = e => {
@@ -439,7 +495,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
   const nouveau = !etat.langue; if (nouveau) etat.langue = "pular";
   montrerLangue();
   montrerMoi(); vue(enCours() ? "parler" : "accueil");
-  if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli Haala."; $("installer").hidden = false; }
+  if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli installée."; $("installer").hidden = false; }
   else $("installer").hidden = !iphone || !!window.claude || navigator.standalone === true;
   navigator.storage?.persist?.().catch(() => {});
   if (window.claude) dl = await claude.use("downloads").catch(() => null);
