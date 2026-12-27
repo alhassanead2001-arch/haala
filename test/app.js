@@ -2,6 +2,17 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const parId = new Map(PHRASES.map(p => [p.id, p]));
+const plat = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const simple = t => plat(t).replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, " ").trim().replace(/^(l|les?|la|une?|des|du) (?=.)/, ""); // « L'eau. » → « eau »
+// Mots demandés par les gens : leur id est « mot:Le mot »
+const motOk = id => /^mot:\S.{0,59}$/.test(id);
+function ajouterMot(texte) {
+  const fr = texte.trim().replace(/\s+/g, " ").slice(0, 60), id = "mot:" + fr;
+  if (!motOk(id)) return null;
+  const deja = parId.get(id) || PHRASES.find(p => p.theme !== "raconter" && simple(p.fr) === simple(fr));
+  if (deja) return deja;
+  const p = {id, theme:"mots", fr}; PHRASES.push(p); parId.set(id, p); return p;
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 // Version test (…/test/) : ses voix et ses réglages sont à part, l'appli installée n'est pas touchée.
 const TEST = /\/test\//.test(location.pathname), NOM = TEST ? "haala-test" : "haala";
@@ -36,6 +47,7 @@ let voix = [], gens = [], moi = null, dl = null;
 const memo = (() => { try { return JSON.parse(localStorage[NOM] || "{}"); } catch { return {}; } })();
 const etat = {vue:"accueil", theme:"images", item:PHRASES[0].id, moi:null, langue:null, ...memo};
 if (etat.langue && !langueOk(etat.langue)) etat.langue = null;
+for (const m of Array.isArray(etat.mots) ? etat.mots : []) ajouterMot(String(m));
 if (!parId.has(etat.item)) etat.item = PHRASES[0].id;
 etat.theme = parId.get(etat.item).theme;
 const retenir = () => { try { localStorage[NOM] = JSON.stringify(etat); } catch {} };
@@ -56,13 +68,17 @@ function jouerSon(audio, type) {
 }
 const jouer = v => jouerSon(v.audio, v.type);
 // Voix ElevenLabs dans sons/ ; à défaut, la voix du téléphone.
+const parler2 = texte => {
+  if (tel) return tel.lire(texte);
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(texte); u.lang = "fr-FR"; speechSynthesis.speak(u);
+};
 function dire(nom, texte) {
+  if (motOk(nom)) { taire(); lecteur.pause(); lecteur.onended = null; return parler2(texte); }
   taire(); lecteur.onended = null; lecteur.src = `sons/${nom}.mp3`;
   lecteur.play().catch(e => {
     if (e.name === "AbortError" || !texte) return;
-    if (tel) return tel.lire(texte);
-    if (!("speechSynthesis" in window)) return;
-    const u = new SpeechSynthesisUtterance(texte); u.lang = "fr-FR"; speechSynthesis.speak(u);
+    parler2(texte);
   });
 }
 
@@ -71,12 +87,12 @@ const but = () => { $("but").showModal(); $("but").scrollTop = 0; $("b-titre").f
 $("b-lire").onclick = () => dire("but", [...document.querySelectorAll("#but h2, #but p")].map(e => e.textContent).join(" "));
 $("b-ok").onclick = () => $("but").close();
 $("but").onclose = () => {
-  etat.but = 1; retenir(); lecteur.pause(); taire();
+  etat.but = 2; retenir(); lecteur.pause(); taire();
   if (!etat.langue) { choixLangue(); dire("bienvenue", "Bienvenue sur Beau 4\u00a0! Choisis ta région, touche le micro, et parle\u00a0!"); }
 };
 
 /* Accueil */
-const MISSION = 5, COULEUR = {images:"#d96b00", compter:"#2f5fe8", saluer:"#0b8f5e", sante:"#dc2f4b", champ:"#5a870c", ecole:"#7a45e0", raconter:"#a8441a"};
+const MISSION = 5, COULEUR = {images:"#d96b00", compter:"#2f5fe8", saluer:"#0b8f5e", sante:"#dc2f4b", champ:"#5a870c", ecole:"#7a45e0", raconter:"#a8441a", mots:"#0b7f95"};
 const jour = d => { d = new Date(d); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime(); };
 const miennes = () => voix.filter(v => v.personne === moi?.id);
 const ici = () => voix.filter(v => v.langue === etat.langue); // voix de la langue choisie
@@ -94,7 +110,8 @@ const pays = () => { const n = REGIONS.filter(r => nVoix(r) >= PLEIN).length; re
 const tuileL = id => { const n = voix.filter(v => v.langue === id).length; return `<button type="button" data-l="${esc(id)}" style="--t:${teinte(id)}" aria-pressed="${id === etat.langue}"><b>${esc(nomL(id))}</b><span>${n ? `${n} voix` : "À commencer"}</span></button>`; };
 function accueil() {
   const n = duJour(), s = serie(), att = ici().filter(v => v.statut === "attente").length, ok = ici().filter(v => v.statut === "ok").length, L = bas(etat.langue);
-  $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Ta voix en ${esc(L)} aidera un enfant à comprendre l'école.</p><button class="pastille" id="a-but" type="button">Comment\u00a0?</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
+  $("v-accueil").innerHTML = `<div class="hero"><div><h2>${`Salut ${esc(moi?.nom || "")}`.trim()}\u00a0!</h2><p>Apprends dans ta langue, ou prête ta voix aux autres.</p><button class="pastille" id="a-but" type="button">Comment\u00a0?</button></div><img src="images/perso.webp" alt="Un homme en boubou indigo parle dans un micro et salue de la main" width="1010" height="720"></div>
+   <div class="duo" id="a-duo"><button type="button" data-v="apprendre" style="--t:var(--nuit)"><img src="images/ecole.webp" alt="" width="72" height="72"><b>J'apprends</b><span>Écoute, touche, teste-toi</span></button><button type="button" data-v="parler" style="--t:#0b7f56"><img src="images/raconter.webp" alt="" width="72" height="72"><b>Je prête ma voix</b><span>Enregistre en ${esc(L)}</span></button></div>
    <button class="mission" id="a-mission" type="button"><span><b>${n >= MISSION ? "Mission du jour réussie" : "Mission du jour"}</b><span>${n >= MISSION ? `${n} voix aujourd'hui. Continue si tu veux\u00a0!` : `Dis ${MISSION} phrases en ${esc(L)}`}</span><span class="jauge"><i style="width:${Math.min(100, n / MISSION * 100)}%"></i></span></span><strong>${Math.min(n, MISSION)}/${MISSION}</strong></button>
    ${pays()}
    <ul class="stats"><li><b>${miennes().length}</b>mes voix</li><li><b>${s}</b>jour${s > 1 ? "s" : ""} de suite</li><li><b>${ok}</b>validée${ok > 1 ? "s" : ""}</li></ul>
@@ -102,10 +119,11 @@ function accueil() {
    ${miennes().length >= MISSION ? `<button class="bandeau" id="a-carte" type="button"><img src="icone-180.png" alt="" width="60" height="60"><span><b>Ma carte à partager</b><span>Montre que tu portes ta langue</span></span></button>` : ""}
    <h3>Nos langues</h3>
    <div class="bande" id="a-langues">${[...langues()].sort((a, b) => (b === etat.langue) - (a === etat.langue) || (regionDe(b) === regionDe(etat.langue)) - (regionDe(a) === regionDe(etat.langue))).slice(0, 8).map(id => tuileL(id)).join("")}<button type="button" class="toutes" data-l="">Toutes les langues</button></div>
-   <h3>Choisis un thème</h3>
-   <div class="tuiles">${THEMES.map(([id, t]) => { const l = PHRASES.filter(p => p.theme === id), f = l.filter(p => faite(p.id)).length; return `<button type="button" data-t="${id}" style="--t:${COULEUR[id]}"><img src="images/${id}.webp" alt="" width="84" height="84"><b>${t}</b><span>${f} sur ${l.length}</span><span class="jauge"><i style="width:${f / l.length * 100}%"></i></span></button>`; }).join("")}
+   <h3>Prête ta voix par thème</h3>
+   <div class="tuiles">${THEMES.map(([id, t]) => { const l = PHRASES.filter(p => p.theme === id); if (!l.length) return ""; const f = l.filter(p => faite(p.id)).length; return `<button type="button" data-t="${id}" style="--t:${COULEUR[id]}"><img src="images/${id}.webp" alt="" width="84" height="84"><b>${t}</b><span>${f} sur ${l.length}</span><span class="jauge"><i style="width:${f / l.length * 100}%"></i></span></button>`; }).join("")}
    <button type="button" data-jeu style="--t:#9a6a00"><img src="images/jeu.webp" alt="" width="84" height="84"><b>Jeu d'écoute</b><span>Trouve la bonne image</span></button></div>`;
   $("a-but").onclick = but;
+  $("a-duo").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.v === "parler") ouvrirTheme(parId.get(etat.item).theme); vue(b.dataset.v); };
   $("a-langues").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.l ? parlerEn(b.dataset.l) : choixLangue(); };
   $("a-pays").onclick = e => { const r = e.target.closest("[data-r]"); if (r) choixLangue(r.dataset.r); };
   if ($("a-carte")) $("a-carte").onclick = carte;
@@ -114,7 +132,7 @@ function accueil() {
   document.querySelector(".tuiles").onclick = e => { const b = e.target.closest("button"); if (!b) return; if ("jeu" in b.dataset) return vue("apprendre"); ouvrirTheme(b.dataset.t); vue("parler"); };
 }
 function feter() {
-  $("f-texte").textContent = `${MISSION} voix aujourd'hui. Merci\u00a0! Tes voix aideront un enfant à apprendre en ${bas(etat.langue)}.`;
+  $("f-texte").textContent = `${MISSION} voix aujourd'hui. Merci\u00a0! Tes voix aideront d'autres à apprendre en ${bas(etat.langue)}.`;
   document.querySelector(".confettis").innerHTML = Array.from({length:36}, (_, i) => `<i style="left:${Math.random() * 100}%;background:${Object.values(COULEUR)[i % 7]};animation-delay:${(Math.random() * .8).toFixed(2)}s"></i>`).join("");
   $("fete").showModal(); dire("bravo", "Bravo\u00a0! Mission accomplie\u00a0!");
 }
@@ -137,7 +155,7 @@ async function carte() {
   ligne(`porte le ${bas(etat.langue)}`, 1010, 92, "Baloo", "#ffd23f");
   ligne(`${r === AUTRES ? "" : r[1] + ", "}${n} voix donnée${n > 1 ? "s" : ""}`, 1090, 46, "Andika", "#fff");
   x.fillStyle = "#fff"; x.fillRect(0, 1170, 1080, 180);
-  ligne("Beau 4", 1258, 76, "Baloo", "#1b278e"); ligne("Ma voix aide les enfants à apprendre", 1318, 40, "Andika", "#1b278e");
+  ligne("Beau 4", 1258, 76, "Baloo", "#1b278e"); ligne("Ma voix aide à apprendre", 1318, 40, "Andika", "#1b278e");
   image = await new Promise(ok => c.toBlob(ok, "image/png")); if (!image) return avis("La carte n'a pas pu être créée.");
   if (imageUrl) URL.revokeObjectURL(imageUrl);
   $("g-image").src = imageUrl = URL.createObjectURL(image); $("g-image").alt = `${nom} porte le ${bas(etat.langue)}, ${n} voix`;
@@ -161,7 +179,7 @@ const faite = id => voix.some(v => v.item === id && v.personne === moi?.id && v.
 const liste = () => PHRASES.filter(p => p.theme === etat.theme);
 function parler() {
   const p = parId.get(etat.item), l = liste();
-  $("themes").innerHTML = THEMES.map(([id, n]) => { const x = PHRASES.filter(q => q.theme === id); return `<button type="button" data-t="${id}" aria-pressed="${id === etat.theme}">${n} ${x.filter(q => faite(q.id)).length}/${x.length}</button>`; }).join("");
+  $("themes").innerHTML = THEMES.map(([id, n]) => { const x = PHRASES.filter(q => q.theme === id); if (!x.length) return ""; return `<button type="button" data-t="${id}" aria-pressed="${id === etat.theme}">${n} ${x.filter(q => faite(q.id)).length}/${x.length}</button>`; }).join("");
   $("dessin").innerHTML = p.svg || `<img src="images/${p.theme}.webp" alt="" width="220" height="220">`; $("carte").style.setProperty("--t", COULEUR[p.theme]); $("phrase").textContent = p.fr;
   $("consigne").textContent = travail ? "J'isole ta voix du bruit…" : essai ? essai.net ? "Voix isolée. Écoute, c'est bon\u00a0?" : essai.muet ? "On t'entend mal. Rapproche le téléphone et refais." : "Écoute ta voix. C'est bon\u00a0?" : faite(p.id) ? "Déjà dite. Passe à la suivante ou refais-la." : `Touche le micro et dis-le en ${bas(etat.langue)}.`;
   document.querySelector(".micro").hidden = !!essai || !!travail; $("relire").hidden = !essai; $("onde").classList.toggle("vide", !travail); $("onde").classList.toggle("travail", !!travail);
@@ -293,16 +311,83 @@ const melange = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { cons
 const validees = id => ici().filter(v => v.item === id && v.statut === "ok");
 const apprenables = () => PHRASES.filter(p => p.svg && validees(p.id).length);
 // D'abord la langue de l'enfant, ensuite le français.
-function deuxLangues(id) { jouer(hasard(validees(id))); lecteur.onended = () => dire(id, parId.get(id).fr); }
+function deuxLangues(id) { const v = hasard(validees(id)); jouer(v); lecteur.onended = () => dire(id, parId.get(id).fr); return v; }
+const RETOUR = '<button class="doux retour" id="y-retour" type="button">Retour</button>';
+const testables = () => PHRASES.filter(p => p.theme !== "raconter" && validees(p.id).length);
 function apprendre() {
-  const l = apprenables(), s = $("v-apprendre");
-  s.innerHTML = l.length < 3
-    ? `<img class="tete" src="images/jeu.webp" alt="" width="150" height="150"><h2>Les leçons naissent de vos voix</h2><p>L'enfant entend le mot dans sa langue, puis en français.</p><p>Il faut 3 images ou nombres enregistrés en ${esc(bas(etat.langue))} puis vérifiés pour ouvrir le jeu. Il y en a ${l.length} pour l'instant.</p><button class="plein" id="y-aller" type="button">Enregistrer une image</button>`
-    : `<h2>Écoute et trouve</h2><p>Touche une image : son nom en ${esc(bas(etat.langue))}, puis en français.</p><button class="plein" id="y-jeu" type="button">Commencer le jeu</button>`;
-  s.innerHTML += `<div class="grille">${l.map(p => `<button type="button" data-i="${p.id}">${p.svg}<span>${p.fr}</span></button>`).join("")}</div>`;
-  if ($("y-aller")) $("y-aller").onclick = () => { aller(PHRASES.find(p => p.theme === "images" && !faite(p.id))?.id || "img-eau"); vue("parler"); };
-  if ($("y-jeu")) $("y-jeu").onclick = jeu;
-  s.querySelector(".grille").onclick = e => { const b = e.target.closest("button"); if (b) deuxLangues(b.dataset.i); };
+  const L = esc(bas(etat.langue)), im = apprenables().length, te = testables().length;
+  const manque = (n, quoi) => n >= 3 ? "" : ` <em>Encore ${3 - n} ${quoi} à enregistrer et vérifier</em>`;
+  $("v-apprendre").innerHTML = `<h2>J'apprends le ${L}</h2><div class="modes">
+   <button type="button" data-m="dit" style="--t:#2f5fe8"><img src="images/ecole.webp" alt="" width="84" height="84"><span><b>Comment on dit ?</b><span>Cherche un mot et écoute-le</span></span></button>
+   <button type="button" data-m="jeu" style="--t:#b84c00"><img src="images/jeu.webp" alt="" width="84" height="84"><span><b>Écoute et touche</b><span>Trouve la bonne image.${manque(im, "image" + (im < 2 ? "s" : ""))}</span></span></button>
+   <button type="button" data-m="test" style="--t:#8a3bd1"><img src="images/verifier.webp" alt="" width="84" height="84"><span><b>Teste ton niveau</b><span>Écoute, puis écris en français.${manque(te, "voix")}</span></span></button></div>`;
+  $("v-apprendre").querySelector(".modes").onclick = e => {
+    const m = e.target.closest("button")?.dataset.m; if (!m) return;
+    if (m === "dit") return commentDire();
+    if ((m === "jeu" ? im : te) >= 3) return m === "jeu" ? jeu() : tester();
+    if (ici().some(v => v.statut === "attente")) { vue("verifier"); return avis("Vérifie d'abord ces voix : elles ouvriront les leçons."); }
+    aller(PHRASES.find(p => p.theme === "images" && !faite(p.id))?.id || PHRASES[0].id); vue("parler"); avis("Il faut d'abord des voix. Enregistre cette image.");
+  };
+}
+/* Comment on dit ? Un mot absent peut être demandé : il s'ajoute au thème « Vos mots » pour que quelqu'un le dise. */
+function commentDire(cherche = "") {
+  const s = $("v-apprendre");
+  s.innerHTML = `${RETOUR}<h2>Comment on dit en ${esc(bas(etat.langue))}\u00a0?</h2><label for="y-mot">Un mot en français</label><input id="y-mot" type="text" maxlength="60" autocomplete="off" placeholder="Exemple : eau"><p class="consigne" id="y-dit" role="status"></p><ul class="mots" id="y-mots"></ul>`;
+  $("y-retour").onclick = () => { lecteur.pause(); apprendre(); }; $("y-mot").value = cherche;
+  const etatMot = p => { const n = validees(p.id).length; return n ? [0, `${n} voix`] : ici().some(v => v.item === p.id && v.statut === "attente") ? [1, "À vérifier"] : [2, "Pas encore de voix"]; };
+  const montrer = () => {
+    const q = $("y-mot").value.trim().replace(/\s+/g, " "), c = simple(q);
+    const l = PHRASES.filter(p => p.theme !== "raconter" && (!c || simple(p.fr).includes(c))).map(p => [p, ...etatMot(p)]).sort((a, b) => a[1] - b[1]);
+    const exact = l.some(([p]) => simple(p.fr) === c);
+    $("y-mots").innerHTML = l.map(([p, n, t]) => `<li><button type="button" data-i="${esc(p.id)}" data-n="${n}">${p.svg || `<img src="images/${p.theme}.webp" alt="" width="48" height="48">`}<span><b>${esc(p.fr)}</b><small>${t}</small></span>${n ? "" : JOUER}</button></li>`).join("") +
+      (c.length > 1 && !exact ? `<li><button type="button" class="demande" data-neuf><span><b>Demander « ${esc(q)} »</b><small>Quelqu'un qui parle ${esc(bas(etat.langue))} pourra le dire</small></span></button></li>` : "");
+  };
+  $("y-mot").oninput = montrer; montrer();
+  $("y-mots").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if ("neuf" in b.dataset) {
+      const p = ajouterMot($("y-mot").value); if (!p) return;
+      etat.mots = [...new Set([...(etat.mots || []), p.fr])].slice(-200); retenir(); montrer();
+      $("y-dit").textContent = "C'est demandé. Le mot est dans « Vos mots », prêt à être enregistré."; return;
+    }
+    if (b.dataset.n === "1") return vue("verifier");
+    if (b.dataset.n === "2") { aller(b.dataset.i); vue("parler"); return avis(`Tu sais le dire en ${bas(etat.langue)} ? Enregistre-le.`); }
+    const v = deuxLangues(b.dataset.i);
+    $("y-dit").textContent = `${v.pular ? `« ${v.pular} » ` : ""}Voix de ${v.lieu}.`;
+  };
+}
+/* Teste ton niveau : on entend la langue, on écrit en français. Petites fautes acceptées. */
+const ecart = (a, b) => { let l = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(n[j - 1] + 1, l[j] + 1, l[j - 1] + (a[i - 1] !== b[j - 1])); l = n; } return l[b.length]; };
+const AUSSI = {"img-maison":["maison"], "img-marmite":["casserole"], "img-feu":["flamme"], "saluer-1":["bonjour comment ca va", "bonjour comment allez vous"], "saluer-3":["merci"]};
+function juste(p, texte) {
+  const t = simple(texte); if (!t) return false;
+  if (p.theme === "compter" && t === p.id.slice(3)) return true;
+  return [simple(p.fr), ...(AUSSI[p.id] || [])].some(b => ecart(t, b) <= (p.theme === "compter" ? b.length > 4 ? 1 : 0 : Math.max(b.length > 3 ? 1 : 0, Math.floor(b.length / 6))));
+}
+function tester() {
+  const s = $("v-apprendre"), l = testables(), mots = melange(l.filter(p => p.svg)), autres = melange(l.filter(p => !p.svg)), N = Math.min(8, l.length);
+  const file = [...mots.slice(0, Math.max(N - autres.length, Math.ceil(N / 2))), ...autres].slice(0, N), res = [];
+  const tour = () => {
+    if (res.length === N) {
+      const b = res.filter(Boolean).length, r = b / N;
+      s.innerHTML = `<div class="centre"><p class="total">${b} sur ${N}</p><h2>${r >= .85 ? "Tu comprends très bien" : r >= .5 ? "Tu avances bien" : "Tu débutes"}</h2><p>Test fait avec les voix en ${esc(bas(etat.langue))} de ce téléphone.</p><div class="deux"><button class="doux" id="y-fin" type="button">Retour</button><button class="plein" id="y-re" type="button">Refaire</button></div></div>`;
+      $("y-fin").onclick = apprendre; $("y-re").onclick = tester; return;
+    }
+    const p = file[res.length], v = hasard(validees(p.id));
+    s.innerHTML = `<div class="pas" role="img" aria-label="Question ${res.length + 1} sur ${N}">${Array.from({length:N}, (_, i) => `<i class="${i < res.length ? res[i] ? "bon" : "rate" : ""}"></i>`).join("")}</div>
+      <button class="ecoute" id="y-son" type="button" aria-label="Écouter encore">${JOUER}</button>
+      <form id="y-form"><label for="y-rep">Écris en français ce que tu entends</label><input id="y-rep" type="text" maxlength="120" autocomplete="off" autocorrect="off" spellcheck="false"><p class="consigne" id="y-dit" role="status"></p>
+      <div class="deux" id="y-choix"><button class="doux" id="y-sais" type="button">Je ne sais pas</button><button class="plein" type="submit">Valider</button></div>
+      <div class="pile" id="y-apres" hidden><button class="plein" id="y-suite" type="button">Continuer</button><button class="doux" id="y-sens" type="button">J'avais écrit la même chose</button></div></form>`;
+    $("y-son").onclick = () => jouer(v); jouer(v);
+    let bon = false;
+    const finir = (ok, sens) => { bon = ok; $("y-rep").disabled = true; $("y-choix").hidden = true; $("y-apres").hidden = false; $("y-sens").hidden = !sens; $("y-dit").textContent = `${ok ? "Oui" : "C'était"} : ${p.fr}`; $("y-dit").className = "consigne " + (ok ? "oui" : "non"); dire(p.id, p.fr); $("y-suite").focus(); };
+    $("y-form").onsubmit = e => { e.preventDefault(); if (!$("y-apres").hidden) return; const t = $("y-rep").value; if (!t.trim()) return $("y-rep").focus(); const ok = juste(p, t); finir(ok, !ok && !p.svg); };
+    $("y-sais").onclick = () => finir(false, false);
+    $("y-sens").onclick = () => { bon = true; $("y-suite").onclick(); };
+    $("y-suite").onclick = () => { res.push(bon); tour(); };
+  };
+  tour();
 }
 function jeu() {
   const s = $("v-apprendre"), l = apprenables(), N = Math.min(8, Math.max(5, l.length)), res = [];
@@ -343,6 +428,7 @@ function mesVoix() {
    ${!base ? "<p><b>Ce navigateur ne garde rien : sauvegarde avant de fermer.</b></p>" : risque ? `<p><b>${risque} voix ${risque > 1 ? "existent" : "existe"} seulement sur ce téléphone.</b> Sauvegarde-les souvent.</p>` : ""}
    <div class="pile"><button class="plein" id="z-sauver" type="button" ${voix.length ? "" : "disabled hidden"}>Sauvegarder toutes les voix</button>
    <button class="doux" id="z-ajouter" type="button">Ajouter les voix d'un autre téléphone</button><input id="z-zip" type="file" accept=".zip,application/zip" hidden></div>
+   ${parL.length ? "<p>Quand une langue aura assez de voix vérifiées, on pourra essayer de lui créer sa propre voix IA.</p>" : ""}
    <ul class="liste">${[...voix].sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 200).map(v => `<li data-v="${esc(v.id)}"><button class="petit" data-a="jouer" type="button" aria-label="Écouter">${JOUER}</button><p>${esc(v.fr)}${v.pular ? `<br>« ${esc(v.pular)} »` : ""}<br><small>${esc(nomL(v.langue))}, ${esc(v.nom)}, ${duree(v.duree)}, ${STATUT[v.statut]}</small></p><button class="petit" data-a="sup" type="button" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button></li>`).join("")}</ul>`;
   $("z-sauver").onclick = sauver; $("z-ajouter").onclick = () => $("z-zip").click(); $("z-zip").onchange = e => { ajouter(e.target.files[0]); e.target.value = ""; };
   s.querySelector(".liste").onclick = e => {
@@ -396,6 +482,7 @@ async function ajouter(f) {
       const deja = voix.find(v => v.id === x.id);
       if (deja) { if (deja.statut === "attente" && x.statut !== "attente") { const u = {...deja, statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false}; await ecrire("voix", u); Object.assign(deja, u); maj++; } continue; }
       const v = {id:txt("id"), item:txt("item"), fr:txt("fr"), langue:langueOk(txt("langue")) ? txt("langue") : "pular", pular:txt("pular"), audio:o.buffer, type:txt("type"), duree:+x.duree, date:txt("date"), personne:txt("personne"), nom:txt("nom"), lieu:txt("lieu"), genre:txt("genre"), accord:txt("accord"), statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false};
+      if (motOk(v.item)) ajouterMot(v.item.slice(4));
       const b = z.get(x.fichierBrut);
       if (b) Object.assign(v, {net:true, brut:b.buffer, typeBrut:txt("typeBrut"), dureeBrut:+x.dureeBrut || v.duree}); else if (x.net === false) v.net = false;
       await ecrire("voix", v); voix.push(v); n++;
@@ -476,7 +563,6 @@ $("l-liste").onclick = e => { const b = e.target.closest("button"); if (b) parle
 $("l-autre").onsubmit = e => {
   e.preventDefault();
   const n = $("l-nom").value.trim().replace(/\s+/g, " "); if (!n) return;
-  const plat = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   e.target.reset(); parlerEn(langues().find(id => plat(nomL(id)) === plat(n)) || "autre:" + n[0].toLocaleUpperCase("fr") + n.slice(1));
 };
 
@@ -505,6 +591,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
   if (!etat.langue && voix.length) etat.langue = "pular";
   const nouveau = !etat.langue; if (nouveau) etat.langue = "pular";
   montrerLangue();
+  for (const v of voix) if (motOk(v.item)) ajouterMot(v.item.slice(4));
   montrerMoi(); vue(enCours() ? "parler" : "accueil");
   if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli installée."; $("installer").hidden = false; }
   else $("installer").hidden = !iphone || !!window.claude || navigator.standalone === true;
@@ -516,7 +603,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   if (nouveau) { etat.langue = null; retenir(); montrerLangue(); }
-  if (!etat.but && !enCours()) but(); else if (nouveau) choixLangue();
+  if (etat.but !== 2 && !enCours()) but(); else if (nouveau) choixLangue();
   setTimeout(rattraper, 1500);
 })();
 }

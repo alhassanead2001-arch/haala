@@ -1,5 +1,5 @@
 // Phrases à dire en pular. Garder les « id » : les voix enregistrées y sont liées.
-const THEMES = [["images","Images"],["compter","Compter"],["saluer","Saluer"],["sante","Santé"],["champ","Champ"],["ecole","École"],["raconter","Raconter"]];
+const THEMES = [["images","Images"],["compter","Compter"],["saluer","Saluer"],["sante","Santé"],["champ","Champ"],["ecole","École"],["raconter","Raconter"],["mots","Vos mots"]];
 const D = {
  eau:'<path d="M50 6C36 30 22 44 22 62a28 28 0 0 0 56 0C78 44 64 30 50 6z" fill="#2f8fe0"/><path d="M50 6c14 24 28 38 28 56a28 28 0 0 1-28 28c12-12 14-52 0-84z" fill="#1d6fb8"/><path d="M34 60a16 16 0 0 0 10 16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
  soleil:'<g stroke="#f29a1f" stroke-width="7" stroke-linecap="round"><path d="M50 6v10M50 84v10M6 50h10M84 50h10M19 19l7 7M74 74l7 7M81 19l-7 7M26 74l-7 7"/></g><circle cx="50" cy="50" r="25" fill="#ffc531"/>',
