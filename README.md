@@ -5,4 +5,4 @@ Elle fonctionne sans internet après la première ouverture. Les voix restent su
 
 Installer sur iPhone : ouvrir l'adresse dans Safari, puis Partager, « Sur l'écran d'accueil ».
 
-Police : Andika (SIL, licence OFL, voir `polices/`).
+Polices : Andika et Baloo 2 (licence OFL, voir `polices/`). Nettoyage de la voix : RNNoise (voir `rnnoise-LICENCE.txt`).
