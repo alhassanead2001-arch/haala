@@ -1,5 +1,5 @@
 // Phrases à dire en pular. Garder les « id » : les voix enregistrées y sont liées.
-const THEMES = [["images","Images"],["compter","Compter"],["saluer","Saluer"],["sante","Santé"],["champ","Champ"],["ecole","École"],["raconter","Raconter"]];
+const THEMES = [["images","Images"],["compter","Compter"],["saluer","Saluer"],["sante","Santé"],["champ","Champ"],["ecole","École"],["raconter","Raconter"],["mots","Vos mots"]];
 const D = {
  eau:'<path d="M50 6C36 30 22 44 22 62a28 28 0 0 0 56 0C78 44 64 30 50 6z" fill="#2f8fe0"/><path d="M50 6c14 24 28 38 28 56a28 28 0 0 1-28 28c12-12 14-52 0-84z" fill="#1d6fb8"/><path d="M34 60a16 16 0 0 0 10 16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
  soleil:'<g stroke="#f29a1f" stroke-width="7" stroke-linecap="round"><path d="M50 6v10M50 84v10M6 50h10M84 50h10M19 19l7 7M74 74l7 7M81 19l-7 7M26 74l-7 7"/></g><circle cx="50" cy="50" r="25" fill="#ffc531"/>',
@@ -30,4 +30,20 @@ const PHRASES = [
   raconter:["Raconte ta journée d'hier.","Explique comment préparer ton plat préféré.","Raconte un conte que les anciens t'ont appris.","Décris ton village à quelqu'un qui ne le connaît pas."]
  }).flatMap(([theme,l]) => l.map((fr,i) => ({id:theme+"-"+(i+1), theme, fr})))
 ];
-const LIEUX = ["Conakry","Dalaba","Gaoual","Koubia","Koundara","Labé","Lélouma","Mali","Mamou","Pita","Télimélé","Tougué","Autre"];
+const LIEUX = ["Beyla","Boffa","Boké","Conakry","Coyah","Dabola","Dalaba","Dinguiraye","Dubréka","Faranah","Forécariah","Fria","Gaoual","Guéckédou","Kankan","Kérouané","Kindia","Kissidougou","Koubia","Koundara","Kouroussa","Labé","Lélouma","Lola","Macenta","Mali","Mamou","Mandiana","Nzérékoré","Pita","Siguiri","Télimélé","Tougué","Yomou","Autre pays"];
+// Langues : [id, nom, code ISO 639-3, lettres spéciales]. Ne pas changer les id : les voix y sont liées.
+const LETTRES = "ɓɗɛɔŋɲɣ";
+const LANGUES = [
+ ["pular","Pular","fuf","ɓɗƴŋñ"], ["malinke","Malinké","emk","ɛɔŋɲ"], ["soussou","Soussou","sus","ɛɔŋɲ"], ["kissi","Kissi","kqs",LETTRES],
+ ["guerze","Guerzé","gkp",LETTRES], ["toma","Toma","tod",LETTRES], ["bambara","Bambara","bam","ɛɔŋɲ"], ["konianke","Konianké","mku","ɛɔŋɲ"],
+ ["kono","Kono","knu",LETTRES], ["mano","Mano","mev",LETTRES], ["dialonke","Dialonké","yal","ɛɔŋɲ"], ["diakhanke","Diakhanké","jad","ɛɔŋɲ"],
+ ["kouranko","Kouranko","knk","ɛɔŋɲ"], ["lele","Lélé","llc","ɛɔŋɲ"], ["baga","Baga","mis",LETTRES], ["landouma","Landouma","ldm",LETTRES],
+ ["nalou","Nalou","naj",LETTRES], ["coniagui","Coniagui","cou",LETTRES], ["bassari","Bassari","bsc",LETTRES], ["badiaranke","Badiaranké","pbp",LETTRES]
+];
+// Régions : [id, nom, langues, couleur, haut et bas de sa partie dans images/quatre.webp (en %)]
+const REGIONS = [
+ ["basse","Basse-Guinée",["soussou","baga","nalou","landouma"],"#08749a",9,52],
+ ["moyenne","Moyenne-Guinée",["pular","diakhanke","coniagui","bassari","badiaranke"],"#2f7a1c",9,50],
+ ["haute","Haute-Guinée",["malinke","kouranko","dialonke","lele"],"#b84c00",51,78],
+ ["foret","Guinée forestière",["kissi","toma","guerze","kono","mano","konianke"],"#0a5f42",50,91]
+];

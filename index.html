@@ -2,29 +2,30 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Haala, voix du pular</title>
-<meta name="claude:search" content="Application pour téléphone qui recueille des voix en pular. Accueil coloré avec un personnage 3D en boubou indigo, mission du jour et thèmes illustrés. On regarde une image ou une phrase en français, on la dit en pular, la voix est nettoyée du bruit, une autre personne vérifie, puis les voix servent à un jeu d'écoute. Collecte vocale, dataset audio, apprentissage de langue.">
+<title>Beau 4, la voix de nos langues</title>
+<meta name="claude:search" content="Application pour téléphone pour apprendre dans sa langue, à tout âge, quand on ne parle pas français : demander comment on dit un mot, écouter et toucher la bonne image, tester son niveau. Elle recueille d'abord des voix dans les langues de Guinée : pular, malinké, soussou, kissi, guerzé, toma, bambara et d'autres. Logo : un grand 4 en forme de bulle de parole, avec les 4 régions naturelles : mer, montagnes et cascade, savane et baobab, forêt. Accueil coloré avec un personnage 3D en boubou indigo, mission du jour, le 4 qui se colore quand les voix augmentent, carte à partager et thèmes illustrés. On regarde une image ou une phrase en français, on la dit dans sa langue, la voix est nettoyée du bruit, une autre personne vérifie, puis les voix servent à un jeu d'écoute. Collecte vocale, dataset audio, apprentissage de langue.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Haala">
+<meta name="apple-mobile-web-app-title" content="Beau 4">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icone-180.png">
-<meta name="theme-color" content="#23307f">
+<meta name="theme-color" content="#2536b8">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icone.svg">
+<link rel="icon" href="icone-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="barre">
-    <h1><img src="icone.svg" alt="" width="34" height="34">Haala</h1>
+    <h1><img src="icone-180.png" alt="" width="34" height="34">Beau 4</h1>
+    <button id="langue" class="qui langue" type="button" aria-haspopup="dialog"></button>
     <button id="qui" class="qui" type="button"></button>
   </div>
 </header>
 
 <main>
-  <p id="installer" class="installer" hidden>Pour installer Haala : touche <svg viewBox="0 0 24 24" role="img" aria-label="Partager"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> puis « Sur l'écran d'accueil ». Enregistre ensuite tes voix dans l'appli installée, pas ici.</p>
+  <p id="installer" class="installer" hidden>Pour installer Beau 4 : touche <svg viewBox="0 0 24 24" role="img" aria-label="Partager"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> puis « Sur l'écran d'accueil ». Enregistre ensuite tes voix dans l'appli installée, pas ici.</p>
   <section id="v-accueil" class="vue"></section>
   <section id="v-parler" class="vue" hidden>
     <div class="themes" id="themes" role="group" aria-label="Thèmes"></div>
@@ -37,7 +38,7 @@
     <div id="onde" class="onde vide" aria-hidden="true"></div>
     <div class="micro">
       <button id="prec" class="rond" type="button" aria-label="Phrase précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button id="rec" class="rec" type="button" aria-label="Enregistrer en pular"><svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b id="temps"></b></button>
+      <button id="rec" class="rec" type="button" aria-label="Enregistrer"><svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b id="temps"></b></button>
       <button id="suiv" class="rond" type="button" aria-label="Phrase suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div id="secours" hidden>
@@ -47,8 +48,8 @@
     <div id="relire" hidden>
       <div class="lecteur"><button id="ecouter" class="play" type="button" aria-label="Écouter ma voix"></button><div id="barres" class="barres" aria-hidden="true"></div></div>
       <div id="choix" class="choix" role="group" aria-label="Son"><button type="button" data-c="net">Voix isolée</button><button type="button" data-c="brut">Original</button></div>
-      <details><summary>Écrire la phrase en pular (facultatif)</summary>
-        <label for="texte">Phrase en pular</label>
+      <details><summary id="ecrire"></summary>
+        <label for="texte">Phrase écrite</label>
         <input id="texte" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false">
         <div class="lettres" id="lettres"></div></details>
       <div class="deux">
@@ -67,20 +68,37 @@
 
 <dialog id="profil">
   <form id="f-profil">
-    <h2>Qui parle ?</h2>
+    <h2 id="p-titre">Qui parle ?</h2>
+    <p id="p-info" hidden>Tu avais accepté pour le pular. Il faut aussi ton accord pour les autres langues.</p>
     <div id="connus" class="connus"></div>
     <label for="p-nom">Prénom ou surnom</label>
     <input id="p-nom" type="text" maxlength="40" required autocomplete="off">
-    <label for="p-lieu">Le pular de quelle ville ou région ?</label>
+    <label for="p-lieu">Ta ville ou préfecture d'origine</label>
     <select id="p-lieu" required></select>
     <label for="p-voix">Voix</label>
     <select id="p-voix" required><option value="">Choisir</option><option>Femme</option><option>Homme</option></select>
-    <label class="accord" for="p-accord"><input id="p-accord" type="checkbox" required><span>J'ai 18 ans ou plus. J'accepte que ma voix soit gardée, écoutée par d'autres et utilisée pour enseigner et pour entraîner une IA à parler pular.</span></label>
+    <label class="accord" for="p-accord"><input id="p-accord" type="checkbox" required><span>J'ai 18 ans ou plus. J'accepte que ma voix soit gardée, écoutée par d'autres et utilisée pour enseigner et pour entraîner une IA à parler nos langues.</span></label>
     <button id="p-lire" class="doux" type="button">Écouter ce texte</button>
     <div class="deux"><button id="p-fermer" class="doux" type="button">Fermer</button><button class="plein" type="submit">Commencer</button></div>
   </form>
 </dialog>
-<dialog id="fete" class="fete"><div class="confettis" aria-hidden="true"></div><img src="images/jeu.webp" alt="" width="150" height="150"><h2>Mission accomplie !</h2><p id="f-texte"></p><button id="f-ok" class="plein" type="button">Continuer</button></dialog>
+<dialog id="but" class="but">
+  <img src="images/famille.webp" alt="Une élève, sa grand-mère et une commerçante apprennent ensemble avec un téléphone" width="800" height="600">
+  <h2 id="b-titre" tabindex="-1">Apprends dans ta langue</h2>
+  <p>Enfant, adulte ou ancien : si le français te bloque, on t'explique dans ta langue, avec un accent que tu connais.</p>
+  <ol><li>Des gens prêtent leur voix</li><li>D'autres vérifient</li><li>Tout le monde apprend</li></ol>
+  <p>Aujourd'hui, tu entends de vraies voix. Plus il y en aura, plus l'IA pourra apprendre à parler ta langue.</p>
+  <div class="deux"><button id="b-lire" class="doux" type="button">Écouter</button><button id="b-ok" class="plein" type="button">Commencer</button></div>
+</dialog>
+<dialog id="langues">
+  <h2 id="l-titre" tabindex="-1">Quelle langue parles-tu ?</h2>
+  <div id="l-regions"><div id="l-quatre"></div><div id="l-boutons" class="langues"></div></div>
+  <div id="l-liste" class="langues"></div>
+  <form id="l-autre"><label for="l-nom">Ta langue n'est pas là ? Écris son nom</label><div class="ligne"><input id="l-nom" type="text" maxlength="40" required autocomplete="off"><button class="plein" type="submit">Ajouter</button></div></form>
+  <button id="l-retour" class="doux" type="button">Voir les 4 régions</button><button id="l-fermer" class="doux" type="button">Fermer</button>
+</dialog>
+<dialog id="fete" class="fete"><div class="confettis" aria-hidden="true"></div><img src="images/jeu.webp" alt="" width="150" height="150"><h2>Mission accomplie !</h2><p id="f-texte"></p><button id="f-carte" class="plein" type="button">Voir ma carte</button><button id="f-ok" class="doux" type="button">Continuer</button></dialog>
+<dialog id="partage"><h2 id="g-titre" tabindex="-1">Ta carte</h2><img id="g-image" alt="" width="1080" height="1350"><p id="g-info"></p><div class="deux"><button id="g-fermer" class="doux" type="button">Fermer</button><button id="g-ok" class="plein" type="button">Partager</button></div></dialog>
 <dialog id="confirme"><p id="c-texte"></p><div class="deux"><button id="c-non" class="doux" type="button">Annuler</button><button id="c-oui" class="plein" type="button">Supprimer</button></div></dialog>
 <div id="avis" role="status" hidden></div>
 <script src="donnees.js"></script>

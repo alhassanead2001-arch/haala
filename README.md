@@ -1,6 +1,6 @@
-# Haala, voix du pular
+# Beau 4, la voix de nos langues
 
-Application web pour enregistrer des voix en pular, les vérifier et apprendre avec.
+Application web pour apprendre dans les langues de Guinée, ou prêter sa voix : enregistrer, vérifier, écouter.
 Elle fonctionne sans internet après la première ouverture. Les voix restent sur le téléphone.
 
 Installer sur iPhone : ouvrir l'adresse dans Safari, puis Partager, « Sur l'écran d'accueil ».
