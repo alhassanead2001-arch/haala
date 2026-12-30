@@ -506,7 +506,7 @@ async function rattraper() {
 
 /* Personnes : un même téléphone peut servir à tout le village */
 $("p-lieu").innerHTML = '<option value="">Choisir</option>' + LIEUX.map(l => `<option>${l}</option>`).join("");
-const montrerMoi = () => $("qui").textContent = moi ? moi.nom : "Qui parle ?";
+const montrerMoi = () => $("qui").textContent = moi ? moi.nom : "Profil";
 // Les premiers accords parlaient seulement du pular : on le redemande avant une autre langue.
 const permis = () => moi && (moi.portee === "langues" || etat.langue === "pular");
 let renouveler = null;

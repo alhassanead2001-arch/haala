@@ -168,7 +168,7 @@ input[type=text],select{width:100%;min-height:50px;padding:8px 12px;border:2px s
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 
 /* Menu, micro au centre */
-nav{position:relative;background:#fff;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;border-radius:26px 26px 0 0;box-shadow:0 -6px 24px rgba(27,39,135,.12);padding:6px max(6px,calc(50vw - 320px)) max(6px,calc(env(safe-area-inset-bottom,0px) - 8px))}
+nav{position:relative;z-index:3;background:#fff;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;border-radius:26px 26px 0 0;box-shadow:0 -6px 24px rgba(27,39,135,.12);padding:6px max(6px,calc(50vw - 320px)) max(6px,calc(env(safe-area-inset-bottom,0px) - 8px))}
 nav button{background:none;display:grid;justify-items:center;gap:1px;padding:6px 0;font-size:14px;min-height:56px;color:var(--gris)}
 nav svg{width:26px;height:26px}
 nav [aria-current]{color:var(--indigo);font-weight:700}
@@ -217,3 +217,5 @@ dialog::backdrop{background:rgba(16,22,80,.75)}
 }
 @media(prefers-reduced-motion:reduce){.confettis{display:none}}
 @media(max-width:350px){#l-boutons{gap:8px}#l-boutons button{padding:8px 10px}#l-boutons b{font-size:18px}}
+/* Appli installée sur iPhone : 100% s'arrête avant le bas de l'écran, et iOS floute le haut */
+@media(display-mode:standalone){html,body{height:100vh}header{padding-top:calc(env(safe-area-inset-top,0px) + 6px)}}
