@@ -1,5 +1,5 @@
-// Isole la voix sur le téléphone, sans internet : RNNoise (réseau de neurones) retire le bruit,
-// puis on coupe les silences du début et de la fin et on met la voix au bon volume.
+// Prépare la voix sur le téléphone, sans internet. Au calme, elle reste naturelle ; s'il y a du bruit,
+// RNNoise (réseau de neurones) le retire. Ensuite on coupe les silences du début et de la fin et on met la voix au bon volume.
 let rn = null;
 const chargerRn = () => rn ||= createRNNWasmModule({locateFile: f => f}).catch(e => { rn = null; throw e; });
 const HZ = 48000, PAS = 480, SORTIE = 24000;
@@ -25,12 +25,17 @@ function enWav(x, hz) {
   for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
   return v.buffer;
 }
-// Renvoie {audio, type, duree, voix} ; voix = false si on n'entend presque personne parler.
+// Écart en dB entre la voix et le bruit autour : au-dessus de NATUREL on ne filtre pas, sous COUVERT il faut refaire.
+const NATUREL = 25, COUVERT = 8;
+const rang = (l, r) => l.sort((a, b) => a - b)[Math.floor(l.length * r)];
+// Renvoie {audio, type, duree, voix, ecart, filtre} ; voix = false si on n'entend presque personne parler.
 async function nettoyer(octets) {
   const x = await enMono48(octets), M = await chargerRn(), n = Math.floor(x.length / PAS);
-  const etat = M._rnnoise_create(), p = M._malloc(PAS * 4), y = new Float32Array(n * PAS), vad = new Float32Array(n), force = new Float32Array(n);
+  const etat = M._rnnoise_create(), p = M._malloc(PAS * 4), y = new Float32Array(n * PAS), vad = new Float32Array(n), force = new Float32Array(n), avant = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    for (let j = 0; j < PAS; j++) M.HEAPF32[(p >> 2) + j] = x[i * PAS + j] * 32768;
+    let r = 0;
+    for (let j = 0; j < PAS; j++) { const z = x[i * PAS + j]; r += z * z; M.HEAPF32[(p >> 2) + j] = z * 32768; }
+    avant[i] = r / PAS;
     vad[i] = M._rnnoise_process_frame(etat, p, p);
     let e = 0;
     for (let j = 0; j < PAS; j++) { const z = M.HEAPF32[(p >> 2) + j] / 32768; y[i * PAS + j] = z; e += z * z; }
@@ -40,15 +45,18 @@ async function nettoyer(octets) {
   M._rnnoise_destroy(etat); M._free(p);
   const parle = [...vad.keys()].filter(i => vad[i] > .6 && force[i] > 1e-7);
   if (parle.length < 12) return {voix: false};
-  const a = Math.max(0, parle[0] - 18) * PAS, b = Math.min(n, parle[parle.length - 1] + 30) * PAS, z = y.slice(a, b);
-  const niveau = Math.sqrt(parle.reduce((s, i) => s + force[i], 0) / parle.length), gain = Math.min(20, .12 / niveau);
+  // Bruit = les moments sans voix ; si la personne ne s'arrête jamais, les moments les plus faibles.
+  const pauses = [...avant].filter((e, i) => vad[i] < .3 && e > 0), bruit = (pauses.length >= 15 ? rang(pauses, .5) : rang([...avant].filter(e => e > 0), .1)) + 1e-10;
+  const total = parle.reduce((s, i) => s + avant[i], 0) / parle.length, ecart = 10 * Math.log10(Math.max(total - bruit, bruit / 100) / bruit), filtre = ecart < NATUREL;
+  const a = Math.max(0, parle[0] - 18) * PAS, b = Math.min(n, parle[parle.length - 1] + 30) * PAS, z = (filtre ? y : x).slice(a, b), fort = filtre ? force : avant;
+  const niveau = Math.sqrt(parle.reduce((s, i) => s + fort[i], 0) / parle.length), gain = Math.min(20, .12 / niveau);
   const fondu = 480;
   for (let i = 0; i < z.length; i++) {
     let g = z[i] * gain; const m = Math.abs(g);
     if (m > .7) g = Math.sign(g) * (.7 + .28 * Math.tanh((m - .7) / .28)); // adoucit les pics
     z[i] = g * Math.min(1, i / fondu, (z.length - i) / fondu);
   }
-  return {audio: enWav(await reechantillonner(z, SORTIE), SORTIE), type: "audio/wav", duree: z.length / HZ, voix: true};
+  return {audio: enWav(await reechantillonner(z, SORTIE), SORTIE), type: "audio/wav", duree: z.length / HZ, voix: true, ecart: Math.round(ecart), filtre};
 }
 // Hauteurs de barres pour dessiner la voix
 async function barres(octets, nb = 44) {
