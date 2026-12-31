@@ -1,5 +1,5 @@
 // Garde l'appli sur le téléphone pour l'utiliser sans internet. Changer le numéro à chaque mise à jour.
-const N = 11;
+const N = 12;
 importScripts("donnees.js?" + N); // le numéro évite de relire une ancienne copie
 const TEST = /\/test\//.test(self.location.pathname), PREFIXE = TEST ? "test-haala-" : "haala-";
 const CACHE = PREFIXE + N;

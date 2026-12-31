@@ -24,6 +24,7 @@ h2{font-size:28px;line-height:1.1;margin:0 0 8px}
 h3{font-size:23px;line-height:1.2;margin:24px 0 10px}
 .qui{background:rgba(255,255,255,.16);border-radius:99px;padding:8px 16px;min-height:44px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{overflow-y:auto;overflow-x:hidden}
+body[data-vue=parler] .installer.test{display:none}
 .vue{max-width:640px;margin:auto;padding:14px 16px 56px}
 .installer{max-width:608px;margin:14px auto 0;width:calc(100% - 32px);background:#ffe3bf;border-radius:16px;padding:12px 16px}
 .installer svg{width:24px;height:24px;vertical-align:-5px}
@@ -128,8 +129,8 @@ main{overflow-y:auto;overflow-x:hidden}
 .themes{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:4px 16px;scrollbar-width:none}
 .themes button{flex:none;background:var(--carte);border-radius:99px;padding:8px 16px;min-height:44px}
 .themes button[aria-pressed=true]{background:var(--nuit);color:#fff;font-weight:700}
-.carte{position:relative;background:var(--t,var(--indigo));color:#fff;border-radius:28px;padding:16px;text-align:center;display:grid;justify-items:center;align-content:center;gap:10px;min-height:min(34vh,300px);box-shadow:var(--ombre)}
-.dessin{background:#fff;border-radius:50%;width:min(44vw,19vh,180px);aspect-ratio:1;display:grid;place-items:center}
+.carte{position:relative;background:var(--t,var(--indigo));color:#fff;border-radius:28px;padding:16px;text-align:center;display:grid;justify-items:center;align-content:center;gap:10px;min-height:min(28vh,260px);box-shadow:var(--ombre)}
+.dessin{background:#fff;border-radius:50%;width:min(40vw,16vh,160px);aspect-ratio:1;display:grid;place-items:center}
 .dessin svg,.dessin img{display:block;width:66%;height:auto}
 .phrase{font-size:clamp(25px,7vw,34px);line-height:1.12;margin:0;text-wrap:balance}
 .doux,.plein{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:8px 20px;border-radius:16px;text-align:center;font-weight:700}
@@ -138,7 +139,7 @@ main{overflow-y:auto;overflow-x:hidden}
 .refais #refaire{background:var(--indigo);color:#fff}.refais #garder{background:var(--champ);color:var(--ink)}
 #garder,#x-oui{background:var(--vert);color:#fff}
 .consigne{text-align:center;margin:10px 0 0;min-height:1.45em;font-size:18px}
-.voyant{display:flex;align-items:center;justify-content:center;gap:10px;width:fit-content;max-width:100%;margin:10px auto;padding:8px 16px;border-radius:18px;background:#fff;font-weight:700;line-height:1.25}
+.voyant{display:flex;align-items:center;justify-content:center;gap:10px;width:fit-content;max-width:100%;margin:6px auto;padding:7px 16px;border-radius:18px;background:#fff;font-weight:700;line-height:1.25}
 .voyant[hidden],.voyant[data-n=fort]:not([hidden])+.onde,.voyant[data-n=ecoute]:not([hidden])+.onde{display:none}
 .voyant i{flex:none;width:22px;height:22px;border-radius:50%;background:#8b90b5}
 .voyant[data-n=calme] i{background:#12a150}.voyant[data-n=moyen] i{background:#ff8a1a}.voyant[data-n=fort] i{background:#e23428}
@@ -147,7 +148,7 @@ main{overflow-y:auto;overflow-x:hidden}
 .vide~#relire{margin-top:-36px}
 .onde i{width:5px;height:8%;border-radius:9px;background:var(--rouge)}
 .onde.travail i{background:var(--indigo);height:30%!important}
-.micro{display:flex;justify-content:center;align-items:center;gap:26px}
+.micro{scroll-margin:24px;display:flex;justify-content:center;align-items:center;gap:26px}
 .rond{width:56px;height:56px;border-radius:50%;background:var(--carte);box-shadow:var(--ombre);display:grid;place-items:center}
 .rond svg{width:28px}
 .rec{width:112px;height:112px;border-radius:50%;background:var(--rouge);color:#fff;display:grid;place-content:center;justify-items:center;box-shadow:0 0 0 10px rgba(226,52,40,.16)}

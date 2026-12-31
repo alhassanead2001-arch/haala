@@ -223,8 +223,9 @@ $("ecouter").innerHTML = JOUER; $("ecouter").onclick = ecouterEssai;
 $("choix").onclick = e => { const c = e.target.closest("button")?.dataset.c; if (c) choisirSon(c); };
 lecteur.ontimeupdate = () => { if (!essai) return; const p = lecteur.duration > 0 && isFinite(lecteur.duration) ? lecteur.currentTime / lecteur.duration : 0; [...$("barres").children].forEach((b, i, l) => b.classList.toggle("lu", i / l.length < p)); };
 /* Avant de parler, on écoute l'endroit : le voyant dit s'il y a du bruit. */
-const VOYANT = {ecoute:"Chut… j'écoute le bruit", calme:"C'est calme. Parle !", moyen:"Un peu de bruit. Approche le téléphone. Parle !", fort:"Trop de bruit. Change de place, ou retouche le micro pour parler quand même."};
-function voyant(n) { $("voyant").hidden = !n; if (n) { $("voyant").dataset.n = n; $("voyant").lastElementChild.textContent = VOYANT[n]; } }
+const VOYANT = {ecoute:"Chut… Mets le téléphone à une main de ta bouche.", calme:"C'est calme. Parle !", moyen:"Un peu de bruit. Parle plus près !", inconnu:"Parle maintenant !", fort:"Trop de bruit. Change de place, ou retouche le micro pour parler quand même."};
+function voyant(n) { $("voyant").hidden = !n; $("consigne").hidden = !!n; if (n) { $("voyant").dataset.n = n; $("voyant").lastElementChild.textContent = VOYANT[n]; montrerMicro(); } }
+const montrerMicro = () => document.querySelector(".micro").scrollIntoView({block:"nearest"});
 let insiste = false, annule = false;
 const fermer = () => { flux?.getTracks().forEach(t => t.stop()); flux = null; ctx?.close().catch(() => {}); ctx = null; };
 const attendre = ms => new Promise(r => setTimeout(r, ms));
@@ -255,13 +256,13 @@ $("rec").onclick = async () => {
     if (!insiste) {
       flux = await micro(false);
       if (annule) return fini();
-      voyant("ecoute"); $("rec").classList.add("attend"); $("consigne").textContent = "Téléphone à une main de ta bouche, dos au bruit.";
+      voyant("ecoute"); $("rec").classList.add("attend");
       const db = await mesurerBruit();
       if (annule) { voyant(); fini(); return parler(); }
-      lieu = db === null || db < -48 ? "calme" : db < -34 ? "moyen" : "fort";
-      if (lieu === "fort") { fini(); insiste = true; voyant("fort"); $("consigne").textContent = ""; return; }
+      lieu = db === null ? "inconnu" : db < -48 ? "calme" : db < -34 ? "moyen" : "fort";
+      if (lieu === "fort") { fini(); insiste = true; voyant("fort"); return; }
     }
-    if (lieu !== "calme") { fermer(); flux = await micro(true); if (annule) { voyant(); fini(); return parler(); } }
+    if (lieu === "moyen" || lieu === "fort") { fermer(); flux = await micro(true); if (annule) { voyant(); fini(); return parler(); } }
     $("rec").classList.remove("attend"); if (!insiste) voyant(lieu); else voyant(); insiste = false; ambiance = lieu;
     const type = (iphone ? ["audio/mp4"] : ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]).find(t => MediaRecorder.isTypeSupported(t));
     enreg = new MediaRecorder(flux, {...(type && {mimeType:type}), audioBitsPerSecond:64000});
@@ -282,12 +283,12 @@ $("rec").onclick = async () => {
     parler(); b.byteLength ? montrerEssai(b, type, duree) : avis("Rien n'a été enregistré. Réessaie.");
   };
   enreg.start(); debut = performance.now();
-  $("rec").classList.add("on"); $("onde").classList.remove("vide"); $("rec").setAttribute("aria-label", "Arrêter"); $("consigne").textContent = "Parle, puis appuie pour arrêter.";
+  $("rec").classList.add("on"); $("onde").classList.remove("vide"); $("rec").setAttribute("aria-label", "Arrêter"); $("consigne").textContent = "Parle, puis appuie pour arrêter."; montrerMicro();
   let an, tab; const h = [];
-  try { ctx ||= new AudioContext(); an = ctx.createAnalyser(); an.fftSize = 512; tab = new Uint8Array(512); ctx.createMediaStreamSource(flux).connect(an); } catch {}
+  try { ctx ||= new AudioContext(); an = ctx.createAnalyser(); an.fftSize = 512; tab = new Float32Array(512); ctx.createMediaStreamSource(flux).connect(an); } catch {}
   const pas = () => {
     const s = (performance.now() - debut) / 1000; $("temps").textContent = Math.floor(s) + " s";
-    if (an) { an.getByteTimeDomainData(tab); const f = Math.min(1, Math.max(...tab.map(x => Math.abs(x - 128))) / 50); $("rec").style.setProperty("--son", f); h.push(f); [...$("onde").children].forEach((b, i, l) => b.style.height = Math.max(8, (h[h.length - l.length + i] || 0) * 100) + "%"); }
+    if (an) { an.getFloatTimeDomainData(tab); const f = Math.max(0, Math.min(1, 1 + Math.log10(Math.max(...tab.map(Math.abs)) + 1e-6) * 20 / 42)); $("rec").style.setProperty("--son", f); h.push(f); [...$("onde").children].forEach((b, i, l) => b.style.height = Math.max(8, (h[h.length - l.length + i] || 0) * 100) + "%"); }
     if (s >= MAX()) stop();
   };
   pas(); tic = setInterval(pas, 100);
@@ -614,7 +615,7 @@ function vue(id) {
   if (demande) annule = true;
   if (enreg) return avis("Arrête d'abord l'enregistrement.");
   lecteur.pause();
-  etat.vue = VUES[id] ? id : "accueil"; retenir();
+  etat.vue = VUES[id] ? id : "accueil"; retenir(); document.body.dataset.vue = etat.vue;
   for (const k in VUES) $("v-" + k).hidden = k !== etat.vue;
   $("avis").hidden = true; menu(); VUES[etat.vue][2](); document.querySelector("main").scrollTop = 0;
 }
@@ -631,7 +632,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
   montrerLangue();
   for (const v of voix) if (motOk(v.item)) ajouterMot(v.item.slice(4));
   montrerMoi(); vue(enCours() ? "parler" : "accueil");
-  if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli installée."; $("installer").hidden = false; }
+  if (TEST) { $("installer").textContent = "Version test. Les voix enregistrées ici ne vont pas dans ton appli installée."; $("installer").hidden = false; $("installer").classList.add("test"); }
   else $("installer").hidden = !iphone || !!window.claude || navigator.standalone === true;
   navigator.storage?.persist?.().catch(() => {});
   if (window.claude) dl = await claude.use("downloads").catch(() => null);
