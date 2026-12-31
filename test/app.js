@@ -173,27 +173,30 @@ $("g-ok").onclick = async () => {
 };
 
 /* Parler */
-let flux, enreg, morceaux, debut, tic, essai = null, ctx, demande = false, travail = 0, tour = 0;
+let ambiance = "", flux, enreg, morceaux, debut, tic, essai = null, ctx, demande = false, travail = 0, tour = 0;
 const MAX = () => parId.get(etat.item).theme === "raconter" ? 120 : 20;
-const faite = id => voix.some(v => v.item === id && v.personne === moi?.id && v.langue === etat.langue);
+const faite = id => voix.some(v => v.item === id && v.personne === moi?.id && v.langue === etat.langue && v.statut !== "non");
+const refusee = id => !faite(id) && voix.filter(v => v.item === id && v.personne === moi?.id && v.langue === etat.langue).pop();
 const liste = () => PHRASES.filter(p => p.theme === etat.theme);
 function parler() {
   const p = parId.get(etat.item), l = liste();
   $("themes").innerHTML = THEMES.map(([id, n]) => { const x = PHRASES.filter(q => q.theme === id); if (!x.length) return ""; return `<button type="button" data-t="${id}" aria-pressed="${id === etat.theme}">${n} ${x.filter(q => faite(q.id)).length}/${x.length}</button>`; }).join("");
   $("dessin").innerHTML = p.svg || `<img src="images/${p.theme}.webp" alt="" width="220" height="220">`; $("carte").style.setProperty("--t", COULEUR[p.theme]); $("phrase").textContent = p.fr;
-  $("consigne").textContent = travail ? "J'isole ta voix du bruit…" : essai ? essai.net ? "Voix isolée. Écoute, c'est bon\u00a0?" : essai.muet ? "On t'entend mal. Rapproche le téléphone et refais." : "Écoute ta voix. C'est bon\u00a0?" : faite(p.id) ? "Déjà dite. Passe à la suivante ou refais-la." : `Touche le micro et dis-le en ${bas(etat.langue)}.`;
+  $("consigne").textContent = travail ? "Je prépare ta voix…" : essai ? essai.couvert ? "Le bruit couvre ta voix. Rapproche le téléphone ou change de place, puis refais." : essai.filtre ? "Bruit réduit. Écoute, c'est bon\u00a0?" : essai.net ? "Écoute\u00a0: on entend seulement ta voix\u00a0?" : essai.muet ? "On t'entend mal. Rapproche le téléphone et refais." : "Écoute ta voix. C'est bon\u00a0?" : faite(p.id) ? "Déjà dite. Passe à la suivante ou refais-la." : refusee(p.id) ? `À refaire${refusee(p.id).raison === "bruit" ? " : il y avait du bruit" : ""}. Touche le micro.` : `Touche le micro et dis-le en ${bas(etat.langue)}.`;
   document.querySelector(".micro").hidden = !!essai || !!travail; $("relire").hidden = !essai; $("onde").classList.toggle("vide", !travail); $("onde").classList.toggle("travail", !!travail);
   $("ecrire").textContent = `Écrire la phrase en ${bas(etat.langue)} (facultatif)`; $("lettres").innerHTML = [...(parLangue.get(etat.langue)?.[3] || LETTRES)].map(c => `<button type="button">${c}</button>`).join("");
+  $("relire").classList.toggle("refais", !!essai && (essai.couvert || essai.muet)); $("garder").textContent = essai?.couvert || essai?.muet ? "Garder quand même" : "Garder";
+  if (essai || travail) voyant();
   if (essai) $("secours").hidden = true;
   $("prec").disabled = $("suiv").disabled = l.length < 2;
   retenir();
 }
-function aller(id) { if (enreg) return; essai = null; travail = 0; tour++; etat.item = id; etat.theme = parId.get(id).theme; lecteur.pause(); parler(); }
+function aller(id) { if (enreg || demande) return; insiste = false; voyant(); essai = null; travail = 0; tour++; etat.item = id; etat.theme = parId.get(id).theme; lecteur.pause(); parler(); }
 const bouger = d => { const l = liste(), i = l.findIndex(p => p.id === etat.item); aller(l[(i + d + l.length) % l.length].id); };
 function ouvrirTheme(t) { const l = PHRASES.filter(p => p.theme === t); aller((l.find(p => !faite(p.id)) || l[0]).id); }
-$("themes").onclick = e => { const t = e.target.closest("button")?.dataset.t; if (t && !enreg) ouvrirTheme(t); };
+$("themes").onclick = e => { const t = e.target.closest("button")?.dataset.t; if (t && !enreg && !demande) ouvrirTheme(t); };
 $("prec").onclick = () => bouger(-1); $("suiv").onclick = () => bouger(1);
-$("lire").onclick = () => { if (!enreg) dire(etat.item, parId.get(etat.item).fr); };
+$("lire").onclick = () => { if (!enreg && !demande) dire(etat.item, parId.get(etat.item).fr); };
 
 $("onde").innerHTML = "<i></i>".repeat(28);
 async function montrerEssai(brut, typeBrut, duree) {
@@ -205,9 +208,9 @@ async function montrerEssai(brut, typeBrut, duree) {
   try { h = await barres(bon ? net.audio : brut); } catch {}
   if (jeton !== tour) return;
   travail = 0;
-  essai = {brut, typeBrut, dureeBrut:duree, net:!!bon, muet:!!net && !bon, ...(bon ? {audio:net.audio, type:net.type, duree:net.duree} : {audio:brut, type:typeBrut, duree})};
+  essai = {brut, typeBrut, dureeBrut:duree, net:!!bon, muet:!!net && !bon, filtre:!!bon && net.filtre, couvert:!!bon && net.ecart < COUVERT, ...(bon && {ecart:net.ecart}), ...(bon ? {audio:net.audio, type:net.type, duree:net.duree} : {audio:brut, type:typeBrut, duree})};
   $("texte").value = ""; $("barres").innerHTML = (h || Array(44).fill(.3)).map(v => `<i style="height:${Math.round(v * 100)}%"></i>`).join("");
-  $("choix").hidden = !bon; choisirSon("net", false);
+  $("choix").hidden = !essai.filtre; choisirSon("net", false);
   parler(); $("garder").scrollIntoView({block:"nearest"});
 }
 let son = "net";
@@ -219,20 +222,51 @@ const ecouterEssai = () => son === "brut" ? jouerSon(essai.brut, essai.typeBrut)
 $("ecouter").innerHTML = JOUER; $("ecouter").onclick = ecouterEssai;
 $("choix").onclick = e => { const c = e.target.closest("button")?.dataset.c; if (c) choisirSon(c); };
 lecteur.ontimeupdate = () => { if (!essai) return; const p = lecteur.duration > 0 && isFinite(lecteur.duration) ? lecteur.currentTime / lecteur.duration : 0; [...$("barres").children].forEach((b, i, l) => b.classList.toggle("lu", i / l.length < p)); };
-const stop = () => { if (enreg?.state === "recording") enreg.stop(); };
+/* Avant de parler, on écoute l'endroit : le voyant dit s'il y a du bruit. */
+const VOYANT = {ecoute:"Chut… j'écoute le bruit", calme:"C'est calme. Parle !", moyen:"Un peu de bruit. Approche le téléphone. Parle !", fort:"Trop de bruit. Change de place, ou retouche le micro pour parler quand même."};
+function voyant(n) { $("voyant").hidden = !n; if (n) { $("voyant").dataset.n = n; $("voyant").lastElementChild.textContent = VOYANT[n]; } }
+let insiste = false, annule = false;
+const fermer = () => { flux?.getTracks().forEach(t => t.stop()); flux = null; ctx?.close().catch(() => {}); ctx = null; };
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+// Un seul filtre à la fois : au calme le micro reste naturel, dans le bruit on prend aussi celui du téléphone.
+const micro = filtre => navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:filtre && iphone, noiseSuppression:filtre, autoGainControl:filtre}});
+// Niveau du bruit en dB : les instants les plus calmes, pour ne pas compter un mot dit trop tôt. null si on n'entend rien du tout.
+async function mesurerBruit() {
+  try {
+    ctx = new AudioContext(); ctx.resume?.().catch(() => {});
+    const an = ctx.createAnalyser(), t = new Float32Array(an.fftSize = 2048), l = [];
+    ctx.createMediaStreamSource(flux).connect(an);
+    await attendre(250); // le micro s'installe
+    for (let i = 0; i < 16 && !annule; i++) { await attendre(50); an.getFloatTimeDomainData(t); const m = t.reduce((s, x) => s + x, 0) / t.length, e = t.reduce((s, x) => s + (x - m) ** 2, 0) / t.length; if (e > 0) l.push(10 * Math.log10(e)); }
+    return l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * .3)] : null;
+  } catch { return null; }
+}
+const stop = () => { annule = true; if (enreg?.state === "recording") enreg.stop(); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) { stop(); lecteur.pause(); } });
 $("rec").onclick = async () => {
   if (enreg) return stop();
   if (!permis()) return profil();
-  if (demande || travail) return;
-  demande = true;
+  if (demande) { annule = true; return; }
+  if (travail) return;
+  demande = true; annule = false;
   taire(); lecteur.pause();
   try {
-    flux = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:iphone, noiseSuppression:true, autoGainControl:true}});
+    let lieu = "fort"; const fini = () => { fermer(); demande = false; $("rec").classList.remove("attend"); };
+    if (!insiste) {
+      flux = await micro(false);
+      if (annule) return fini();
+      voyant("ecoute"); $("rec").classList.add("attend"); $("consigne").textContent = "Téléphone à une main de ta bouche, dos au bruit.";
+      const db = await mesurerBruit();
+      if (annule) { voyant(); fini(); return parler(); }
+      lieu = db === null || db < -48 ? "calme" : db < -34 ? "moyen" : "fort";
+      if (lieu === "fort") { fini(); insiste = true; voyant("fort"); $("consigne").textContent = ""; return; }
+    }
+    if (lieu !== "calme") { fermer(); flux = await micro(true); if (annule) { voyant(); fini(); return parler(); } }
+    $("rec").classList.remove("attend"); if (!insiste) voyant(lieu); else voyant(); insiste = false; ambiance = lieu;
     const type = (iphone ? ["audio/mp4"] : ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]).find(t => MediaRecorder.isTypeSupported(t));
     enreg = new MediaRecorder(flux, {...(type && {mimeType:type}), audioBitsPerSecond:64000});
   } catch (e) {
-    flux?.getTracks().forEach(t => t.stop()); enreg = null; demande = false;
+    fermer(); voyant(); $("rec").classList.remove("attend"); enreg = null; demande = false;
     $("secours").hidden = false;
     $("consigne").textContent = e.name === "NotFoundError" ? "Aucun micro trouvé sur cet appareil." : "Le micro est bloqué ici. Autorise-le dans le navigateur, ou utilise ce bouton :";
     return;
@@ -242,7 +276,7 @@ $("rec").onclick = async () => {
   enreg.ondataavailable = e => e.data.size && morceaux.push(e.data);
   enreg.onstop = async () => {
     const duree = (performance.now() - debut) / 1000, type = enreg.mimeType || "audio/webm";
-    clearInterval(tic); flux.getTracks().forEach(t => t.stop()); ctx?.close(); ctx = null;
+    clearInterval(tic); fermer(); voyant();
     $("rec").classList.remove("on"); $("rec").setAttribute("aria-label", "Enregistrer");
     const b = await new Blob(morceaux).arrayBuffer(); enreg = null;
     parler(); b.byteLength ? montrerEssai(b, type, duree) : avis("Rien n'a été enregistré. Réessaie.");
@@ -250,7 +284,7 @@ $("rec").onclick = async () => {
   enreg.start(); debut = performance.now();
   $("rec").classList.add("on"); $("onde").classList.remove("vide"); $("rec").setAttribute("aria-label", "Arrêter"); $("consigne").textContent = "Parle, puis appuie pour arrêter.";
   let an, tab; const h = [];
-  try { ctx = new AudioContext(); an = ctx.createAnalyser(); an.fftSize = 512; tab = new Uint8Array(512); ctx.createMediaStreamSource(flux).connect(an); } catch {}
+  try { ctx ||= new AudioContext(); an = ctx.createAnalyser(); an.fftSize = 512; tab = new Uint8Array(512); ctx.createMediaStreamSource(flux).connect(an); } catch {}
   const pas = () => {
     const s = (performance.now() - debut) / 1000; $("temps").textContent = Math.floor(s) + " s";
     if (an) { an.getByteTimeDomainData(tab); const f = Math.min(1, Math.max(...tab.map(x => Math.abs(x - 128))) / 50); $("rec").style.setProperty("--son", f); h.push(f); [...$("onde").children].forEach((b, i, l) => b.style.height = Math.max(8, (h[h.length - l.length + i] || 0) * 100) + "%"); }
@@ -268,12 +302,12 @@ $("fichier").onchange = async e => {
   a.src = u;
 };
 $("lettres").onclick = e => { const b = e.target.closest("button"), t = $("texte"); if (!b) return; t.setRangeText(b.textContent, t.selectionStart, t.selectionEnd, "end"); t.focus(); };
-$("refaire").onclick = () => { essai = null; lecteur.pause(); parler(); };
+$("refaire").onclick = () => { essai = null; voyant(); lecteur.pause(); parler(); };
 $("garder").onclick = async () => {
   if (!essai) return;
-  const p = parId.get(etat.item), e = essai, {muet, ...a} = e; essai = null; lecteur.pause();
+  const p = parId.get(etat.item), e = essai, {muet, couvert, filtre, ...a} = e; essai = null; lecteur.pause();
   if (son === "brut") Object.assign(a, {audio:a.brut, type:a.typeBrut, duree:a.dureeBrut, net:false});
-  const v = {id:uid(), item:p.id, fr:p.fr, langue:etat.langue, pular:$("texte").value.trim(), ...a, date:new Date().toISOString(), personne:moi.id, nom:moi.nom, lieu:moi.lieu, genre:moi.voix, accord:moi.accord, statut:"attente", par:"", sauve:false};
+  const v = {id:uid(), item:p.id, fr:p.fr, langue:etat.langue, pular:$("texte").value.trim(), ...a, date:new Date().toISOString(), personne:moi.id, nom:moi.nom, lieu:moi.lieu, genre:moi.voix, accord:moi.accord, statut:"attente", par:"", ambiance, sauve:false};
   try { await ecrire("voix", v); } catch { essai = e; parler(); return avis("Plus de place sur le téléphone. Libère de l'espace, puis appuie encore sur Garder."); }
   voix.push(v);
   const l = liste(), i = l.indexOf(p), suite = [...l.slice(i + 1), ...l.slice(0, i)].find(q => !faite(q.id));
@@ -293,15 +327,15 @@ function verifier() {
    <button class="ecoute" id="x-jouer" type="button" aria-label="Écouter la voix">${JOUER}</button>
    <p class="consigne">${v.personne === moi?.id ? "C'est ta propre voix. L'avis d'une autre personne est plus sûr." : `Voix de ${esc(v.nom)}, ${esc(v.lieu)}.`} Est-ce clair et bien dit en ${esc(bas(etat.langue))} ?</p>
    <div class="deux"><button class="doux" id="x-non" type="button">Non, à refaire</button><button class="plein" id="x-oui" type="button">Oui, c'est bien</button></div>
-   <p class="centre"><button class="doux" id="x-passer" type="button">Je ne sais pas, passer</button></p>`;
+   <p class="centre"><button class="doux" id="x-bruit" type="button">Il y a du bruit</button> <button class="doux" id="x-passer" type="button">Passer</button></p>`;
   $("x-jouer").onclick = () => jouer(v);
-  const juger = async statut => {
+  const juger = async (statut, raison = "") => {
     if (!moi) return profil();
-    const n = {...v, statut, par:moi.nom, parId:moi.id, sauve:false};
+    const n = {...v, statut, raison, par:moi.nom, parId:moi.id, sauve:false};
     try { await ecrire("voix", n); } catch { return avis("L'avis n'a pas été gardé. Réessaie."); }
     Object.assign(v, n); lecteur.pause(); menu(); verifier();
   };
-  $("x-oui").onclick = () => juger("ok"); $("x-non").onclick = () => juger("non");
+  $("x-oui").onclick = () => juger("ok"); $("x-non").onclick = () => juger("non"); $("x-bruit").onclick = () => juger("non", "bruit");
   $("x-passer").onclick = () => { passees.add(v.id); lecteur.pause(); verifier(); };
 }
 
@@ -429,7 +463,7 @@ function mesVoix() {
    <div class="pile"><button class="plein" id="z-sauver" type="button" ${voix.length ? "" : "disabled hidden"}>Sauvegarder toutes les voix</button>
    <button class="doux" id="z-ajouter" type="button">Ajouter les voix d'un autre téléphone</button><input id="z-zip" type="file" accept=".zip,application/zip" hidden></div>
    ${parL.length ? "<p>Quand une langue aura assez de voix vérifiées, on pourra essayer de lui créer sa propre voix IA.</p>" : ""}
-   <ul class="liste">${[...voix].sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 200).map(v => `<li data-v="${esc(v.id)}"><button class="petit" data-a="jouer" type="button" aria-label="Écouter">${JOUER}</button><p>${esc(v.fr)}${v.pular ? `<br>« ${esc(v.pular)} »` : ""}<br><small>${esc(nomL(v.langue))}, ${esc(v.nom)}, ${duree(v.duree)}, ${STATUT[v.statut]}</small></p><button class="petit" data-a="sup" type="button" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button></li>`).join("")}</ul>`;
+   <ul class="liste">${[...voix].sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 200).map(v => `<li data-v="${esc(v.id)}"><button class="petit" data-a="jouer" type="button" aria-label="Écouter">${JOUER}</button><p>${esc(v.fr)}${v.pular ? `<br>« ${esc(v.pular)} »` : ""}<br><small>${esc(nomL(v.langue))}, ${esc(v.nom)}, ${duree(v.duree)}, ${STATUT[v.statut]}${v.statut === "non" && v.raison === "bruit" ? " (bruit)" : ""}</small></p><button class="petit" data-a="sup" type="button" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button></li>`).join("")}</ul>`;
   $("z-sauver").onclick = sauver; $("z-ajouter").onclick = () => $("z-zip").click(); $("z-zip").onchange = e => { ajouter(e.target.files[0]); e.target.value = ""; };
   s.querySelector(".liste").onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -453,8 +487,8 @@ async function sauverTel(zip, nom) {
 }
 async function sauver() {
   const envoi = [...voix], csv = x => `"${String(x ?? "").replace(/"/g, '""')}"`, nom = v => `audio/${v.id}.${ext(v.type)}`, nomBrut = v => v.brut && v.net ? `originaux/${v.id}.${ext(v.typeBrut)}` : "";
-  const col = ["file_name", "transcription", "traduction_fr", "langue", "langue_nom", "duree_s", "personne", "region", "voix", "statut", "verifie_par_un_autre", "original"];
-  const lignes = envoi.map(v => [nom(v), v.pular, v.fr, parLangue.get(v.langue)?.[2] || "mis", nomL(v.langue), v.duree.toFixed(2), v.personne, v.lieu, v.genre, v.statut, v.parId ? v.parId !== v.personne ? "oui" : "non" : "", nomBrut(v)].map(csv).join(","));
+  const col = ["file_name", "transcription", "traduction_fr", "langue", "langue_nom", "duree_s", "personne", "region", "voix", "statut", "verifie_par_un_autre", "original", "voix_bruit_db", "refus"];
+  const lignes = envoi.map(v => [nom(v), v.pular, v.fr, parLangue.get(v.langue)?.[2] || "mis", nomL(v.langue), v.duree.toFixed(2), v.personne, v.lieu, v.genre, v.statut, v.parId ? v.parId !== v.personne ? "oui" : "non" : "", nomBrut(v), v.ecart, v.raison].map(csv).join(","));
   const t = s => new TextEncoder().encode(s);
   const zip = faireZip([{nom:"metadata.csv", octets:t([col.join(","), ...lignes].join("\n"))},
     {nom:"haala.json", octets:t(JSON.stringify({version:1, voix:envoi.map(({audio, brut, sauve, ...v}) => ({...v, fichier:nom(v), fichierBrut:nomBrut({...v, brut})}))}))},
@@ -480,8 +514,8 @@ async function ajouter(f) {
       const o = z.get(x.fichier), txt = k => String(x[k] ?? "").slice(0, 2000);
       if (!o || !txt("id") || (x.langue && !langueOk(txt("langue"))) || !(x.duree > 0) || !STATUT[x.statut] || !/^audio\//.test(x.type)) continue;
       const deja = voix.find(v => v.id === x.id);
-      if (deja) { if (deja.statut === "attente" && x.statut !== "attente") { const u = {...deja, statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false}; await ecrire("voix", u); Object.assign(deja, u); maj++; } continue; }
-      const v = {id:txt("id"), item:txt("item"), fr:txt("fr"), langue:langueOk(txt("langue")) ? txt("langue") : "pular", pular:txt("pular"), audio:o.buffer, type:txt("type"), duree:+x.duree, date:txt("date"), personne:txt("personne"), nom:txt("nom"), lieu:txt("lieu"), genre:txt("genre"), accord:txt("accord"), statut:x.statut, par:txt("par"), parId:txt("parId"), sauve:false};
+      if (deja) { if (deja.statut === "attente" && x.statut !== "attente") { const u = {...deja, statut:x.statut, raison:txt("raison"), par:txt("par"), parId:txt("parId"), sauve:false}; await ecrire("voix", u); Object.assign(deja, u); maj++; } continue; }
+      const v = {id:txt("id"), item:txt("item"), fr:txt("fr"), langue:langueOk(txt("langue")) ? txt("langue") : "pular", pular:txt("pular"), audio:o.buffer, type:txt("type"), duree:+x.duree, date:txt("date"), personne:txt("personne"), nom:txt("nom"), lieu:txt("lieu"), genre:txt("genre"), accord:txt("accord"), statut:x.statut, raison:txt("raison"), ambiance:txt("ambiance"), ...(Number.isFinite(x.ecart) && {ecart:x.ecart}), par:txt("par"), parId:txt("parId"), sauve:false};
       if (motOk(v.item)) ajouterMot(v.item.slice(4));
       const b = z.get(x.fichierBrut);
       if (b) Object.assign(v, {net:true, brut:b.buffer, typeBrut:txt("typeBrut"), dureeBrut:+x.dureeBrut || v.duree}); else if (x.net === false) v.net = false;
@@ -501,7 +535,7 @@ async function rattraper() {
     Object.assign(v, r.voix ? {brut:v.audio, typeBrut:v.type, dureeBrut:v.duree, audio:r.audio, type:r.type, duree:r.duree, net:true, sauve:false} : {net:false});
     await ecrire("voix", v).catch(() => {}); if (r.voix) n++;
   }
-  if (n && !enreg && !essai) avis(`${n} ancienne${n > 1 ? "s" : ""} voix isolée${n > 1 ? "s" : ""} du bruit.`);
+  if (n && !enreg && !essai) avis(`${n} ancienne${n > 1 ? "s" : ""} voix préparée${n > 1 ? "s" : ""}.`);
 }
 
 /* Personnes : un même téléphone peut servir à tout le village */
@@ -511,6 +545,7 @@ const montrerMoi = () => $("qui").textContent = moi ? moi.nom : "Profil";
 const permis = () => moi && (moi.portee === "langues" || etat.langue === "pular");
 let renouveler = null;
 function profil() {
+  if (demande) annule = true;
   if (enreg) return;
   renouveler = moi && !permis() ? moi : null;
   $("p-nom").value = renouveler?.nom || ""; $("p-lieu").value = LIEUX.includes(renouveler?.lieu) ? renouveler.lieu : ""; $("p-voix").value = renouveler?.voix || ""; $("p-accord").checked = false;
@@ -532,6 +567,7 @@ $("f-profil").onsubmit = async e => {
 
 /* Choix de la langue */
 function choixLangue(region) {
+  if (demande) annule = true;
   if (enreg) return avis("Arrête d'abord l'enregistrement.");
   const r = region && [...REGIONS, AUTRES].find(r => r[0] === region);
   $("l-regions").hidden = !!r; $("l-liste").hidden = $("l-autre").hidden = $("l-retour").hidden = !r;
@@ -547,6 +583,7 @@ function choixLangue(region) {
 $("l-regions").onclick = e => { const r = e.target.closest("[data-r]"); if (r) choixLangue(r.dataset.r); };
 $("l-retour").onclick = () => choixLangue();
 function parlerEn(id) {
+  if (demande) annule = true;
   if (enreg) return;
   etat.langue = id; essai = null; travail = 0; tour++; passees.clear(); retenir(); montrerLangue();
   if ($("langues").open) $("langues").close();
@@ -574,6 +611,7 @@ function menu() {
   $("nav").innerHTML = Object.entries(VUES).map(([id, [t, s]]) => `<button type="button" data-v="${id}" ${id === etat.vue ? 'aria-current="page"' : ""} class="n-${id}"><svg viewBox="0 0 24 24">${s}</svg><span>${t}${id === "verifier" && n ? ` <span>${n}</span>` : ""}</span></button>`).join("");
 }
 function vue(id) {
+  if (demande) annule = true;
   if (enreg) return avis("Arrête d'abord l'enregistrement.");
   lecteur.pause();
   etat.vue = VUES[id] ? id : "accueil"; retenir();
@@ -599,7 +637,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
   if (window.claude) dl = await claude.use("downloads").catch(() => null);
   else if (!tel && navigator.serviceWorker) {
     const avant = navigator.serviceWorker.controller; // nouvelle version : recharger dès que personne n'enregistre
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (avant && !enreg && !essai && !travail && !document.querySelector("dialog[open]")) location.reload(); });
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (avant && !enreg && !demande && !essai && !travail && !document.querySelector("dialog[open]")) location.reload(); });
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   if (nouveau) { etat.langue = null; retenir(); montrerLangue(); }

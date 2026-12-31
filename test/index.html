@@ -35,6 +35,7 @@
       <button id="lire" class="pastille" type="button"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Écouter</button>
     </article>
     <p id="consigne" class="consigne" role="status"></p>
+    <p id="voyant" class="voyant" hidden><i></i><span></span></p>
     <div id="onde" class="onde vide" aria-hidden="true"></div>
     <div class="micro">
       <button id="prec" class="rond" type="button" aria-label="Phrase précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -47,7 +48,7 @@
     </div>
     <div id="relire" hidden>
       <div class="lecteur"><button id="ecouter" class="play" type="button" aria-label="Écouter ma voix"></button><div id="barres" class="barres" aria-hidden="true"></div></div>
-      <div id="choix" class="choix" role="group" aria-label="Son"><button type="button" data-c="net">Voix isolée</button><button type="button" data-c="brut">Original</button></div>
+      <div id="choix" class="choix" role="group" aria-label="Son"><button type="button" data-c="net">Sans bruit</button><button type="button" data-c="brut">Original</button></div>
       <details><summary id="ecrire"></summary>
         <label for="texte">Phrase écrite</label>
         <input id="texte" type="text" autocomplete="off" autocapitalize="sentences" spellcheck="false">
