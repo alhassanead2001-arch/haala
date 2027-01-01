@@ -621,6 +621,39 @@ function vue(id) {
 }
 $("nav").onclick = e => { const b = e.target.closest("button"); if (b) vue(b.dataset.v); };
 
+/* Sans internet : on remplit la réserve fichier par fichier. Une coupure ne perd rien, on reprend où on s'était arrêté. */
+let garde = false, encore;
+function reseau(texte, pret) { $("reseau").hidden = false; $("reseau").classList.toggle("pret", !!pret); $("reseau").lastElementChild.textContent = texte; }
+async function garder() {
+  if (garde) return; garde = true; clearTimeout(encore);
+  let reste = [], pret = false; const l = Object.entries(MEDIAS);
+  try {
+    const reg = await navigator.serviceWorker.register("sw.js").catch(() => navigator.serviceWorker.getRegistration());
+    const c = await caches.open((TEST ? "test-haala-" : "haala-") + "medias");
+    if (!reg?.active) { reseau("Je prépare l'appli sans internet. Reste connecté…"); await new Promise(ok => { const s = reg?.installing || reg?.waiting; if (!s) return ok(); s.onstatechange = () => /activated|redundant/.test(s.state) && ok(); }); }
+    const la = new Set((await c.keys()).map(q => q.url)), cle = (f, h) => new URL(f + "?" + h, location.href).href;
+    reste = l.filter(([f, h]) => !la.has(cle(f, h)));
+    let fait = l.length - reste.length; const file = [...reste]; reste = [];
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      for (let x; x = file.shift();) {
+        const [f, h] = x;
+        try {
+          const r = await fetch(`${f}?neuf=${h}`); if (!r.ok) throw Error(r.status);
+          const b = await r.blob(); // tout le fichier, pas une moitié
+          for (const q of await c.keys(f, {ignoreSearch:true})) await c.delete(q);
+          await c.put(cle(f, h), new Response(b, {headers:{"Content-Type":r.headers.get("Content-Type")}}));
+          reseau(`Je prépare l'appli sans internet : ${Math.round(++fait / l.length * 100)} %. Reste connecté…`);
+        } catch { reste.push(x); }
+      }
+    }));
+    pret = !reste.length && !!(await navigator.serviceWorker.getRegistration())?.active;
+  } catch {}
+  garde = false;
+  if (pret) return reseau("Prête : elle marche sans internet", true);
+  reseau("Pas encore prête sans internet. Je continue dès que la connexion revient.");
+  encore = setTimeout(garder, 15000);
+}
+
 const enCours = () => window.claude && etat.vue === "parler"; // la page se recharge après l'accord du micro
 (async () => {
   await ouvrir();
@@ -639,7 +672,7 @@ const enCours = () => window.claude && etat.vue === "parler"; // la page se rech
   else if (!tel && navigator.serviceWorker) {
     const avant = navigator.serviceWorker.controller; // nouvelle version : recharger dès que personne n'enregistre
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (avant && !enreg && !demande && !essai && !travail && !document.querySelector("dialog[open]")) location.reload(); });
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    garder(); addEventListener("online", garder); document.addEventListener("visibilitychange", () => document.hidden || $("reseau").classList.contains("pret") || garder());
   }
   if (nouveau) { etat.langue = null; retenir(); montrerLangue(); }
   if (etat.but !== 2 && !enCours()) but(); else if (nouveau) choixLangue();

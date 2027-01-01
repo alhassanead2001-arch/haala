@@ -26,6 +26,9 @@ h3{font-size:23px;line-height:1.2;margin:24px 0 10px}
 main{overflow-y:auto;overflow-x:hidden}
 body[data-vue=parler] .installer.test{display:none}
 .vue{max-width:640px;margin:auto;padding:14px 16px 56px}
+.reseau{max-width:608px;margin:12px auto;width:calc(100% - 32px);background:#fff;border-radius:16px;padding:10px 16px;display:flex;align-items:center;gap:10px;font-weight:700;line-height:1.25}
+.reseau i{flex:none;width:18px;height:18px;border-radius:50%;background:#ff8a1a}.reseau.pret i{background:#12a150}
+.reseau[hidden],body:not([data-vue=accueil]) .reseau{display:none}
 .installer{max-width:608px;margin:14px auto 0;width:calc(100% - 32px);background:#ffe3bf;border-radius:16px;padding:12px 16px}
 .installer svg{width:24px;height:24px;vertical-align:-5px}
 
